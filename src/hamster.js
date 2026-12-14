@@ -1,5 +1,6 @@
+import { serving } from './food'
 import * as T from 'three'
-import { group, ball, line, mesh, box, seed, glow, blush, shadow, sides, PI } from './shapes'
+import { group, ball, line, mesh, box, glow, blush, shadow, sides, PI } from './shapes'
 const honey = 0xf5a041,
   cream = 0xfff2d5,
   pink = 0xff9c8b,
@@ -139,8 +140,10 @@ export function hamster(parent) {
   ball(nose, 0xffc6b8, -0.014, 0.016, 0.037, 0.021, 0.01, 0.006)
   const mouth = ball(head, 0xb44e42, 0, -0.166, 0.76, 0.051, 0.044, 0.019)
   for (let n = -1; n <= 1; n++)
-    ball(head, honey, n * 0.065, 0.666, 0.094, 0.046, 0.085 - (n + 1) * 0.012, 0.062).rotation.z = -0.61
-  const food = seed(root)
+    ball(head, honey, n * 0.065, 0.666, 0.094, 0.046, 0.085 - (n + 1) * 0.012, 0.062).rotation.z =
+      -0.61
+  const food = serving(root)
+  mouth.name = 'mouth'
   const bedding = Array.from({ length: 15 }, (_, i) =>
     box(root, i % 2 ? 0xffcf8a : 0xffdfaa, 0, 0, 0, 0.097, 0.054, 0.128, 0.021),
   )
@@ -159,6 +162,7 @@ export function hamster(parent) {
       tilt = 0,
       turn = 0,
       foodSize = 0,
+      kind = 'feed',
       pouch = 0,
       cheek = 0,
       tuck = 0,
@@ -218,7 +222,8 @@ export function hamster(parent) {
     mouth.visible = bite > 0.1 || joy > 0.3 || yawn > 0.12
     mouth.scale.y = 0.015 + 0.045 * (0.5 + 0.5 * wave) + 0.082 * yawn
     mouth.position.y = -0.166 - 0.062 * yawn
-    const shut = Math.sin(t * 1.65) > 0.996 || sleep > 0.32 || wash > 0.6 || joy > 0.44 || yawn > 0.62
+    const shut =
+      Math.sin(t * 1.65) > 0.996 || sleep > 0.32 || wash > 0.6 || joy > 0.44 || yawn > 0.62
     for (let i = 0; i < 2; i++) {
       let j = i * 2 - 1
       eyes[i].visible = !shut
@@ -235,8 +240,16 @@ export function hamster(parent) {
         0.301 + 0.09 * swell,
         0.334 + 0.063 * swell,
       )
-      cheeks[i].position.set(j * (0.385 + 0.09 * swell), -0.223 - 0.034 * swell, 0.317 + 0.022 * swell)
-      flushes[i].position.set(j * (0.488 + 0.102 * swell), -0.098 - 0.034 * swell, 0.666 + 0.091 * swell)
+      cheeks[i].position.set(
+        j * (0.385 + 0.09 * swell),
+        -0.223 - 0.034 * swell,
+        0.317 + 0.022 * swell,
+      )
+      flushes[i].position.set(
+        j * (0.488 + 0.102 * swell),
+        -0.098 - 0.034 * swell,
+        0.666 + 0.091 * swell,
+      )
       for (let w = 0; w < 3; w++) {
         const whisker = whiskers[i * 3 + w]
         whisker.position.set(j * 0.105 * swell, 0, 0.107 * swell)
@@ -277,14 +290,15 @@ export function hamster(parent) {
         paw.position.clone().sub(start).normalize(),
       )
     }
-    food.visible = foodSize > 0
+    food.show(foodSize > 0 ? kind : null)
+    food.rotation.x = kind === 'water' ? -0.5 * bite : 0
     food.scale.setScalar(foodSize)
     food.position.set(
       0.14 * tuck,
-      0.883 + 0.096 * Math.abs(tuck) + 0.021 * wave - 0.54 * low,
-      0.85 + 0.15 * low,
+      (kind === 'water' ? 0.997 : 0.883) + 0.096 * Math.abs(tuck) + 0.021 * wave - 0.54 * low,
+      (kind === 'water' ? 1.026 : 0.878) + 0.15 * low,
     )
     food.rotation.z = 0.129 * wave
   }
-  return { pivot, root, head, pose, ground }
+  return { pivot, root, head, pose, ground, mouth }
 }

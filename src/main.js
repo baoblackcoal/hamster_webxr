@@ -62,8 +62,8 @@ window.addEventListener('resize', resize)
 let widen = 0
 function view() {
   const height = 5.41 * Math.max(1, Math.pow(1.49 / aspect, 0.59))
-  const dist = ((1 + 0.27 * widen) * height) / (2 * Math.tan((27 * Math.PI) / 360)) / zoom
-  const target = v(0, 1.216 - 1.11 * widen + (height - 5.4) * 0.122, 0)
+  const dist = ((1 + 0.38 * widen) * height) / (2 * Math.tan((27 * Math.PI) / 360)) / zoom
+  const target = v(0, 1.216 - 1.22 * widen + (height - 5.4) * 0.122, 0)
   camera.position
     .set(
       Math.sin(yaw) * Math.cos(pitch + 0.064 * widen),
@@ -133,13 +133,16 @@ canvas.onpointerup = (e) => {
   )
   for (const [thing, id] of [
     [pet.root, 'pet'],
-    [env.bowl, 'feed'],
+    ...env.pantry.map(({ root, id }) => [root, id]),
     [env.ride.base, 'wheel'],
     [env.home, 'sleep'],
     [person.arm, 'hold'],
   ]) {
     if (
-      ray.intersectObject(thing).some((hit) => hit.object.visible && !hit.object.material.transparent)
+      ray.intersectObject(thing).some(({ object }) => {
+        for (let node = object; node; node = node.parent) if (!node.visible) return false
+        return !object.material.transparent
+      })
     ) {
       game.act(id)
       return

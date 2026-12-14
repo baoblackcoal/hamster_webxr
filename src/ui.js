@@ -1,4 +1,12 @@
+import { foods } from './food'
+import { audio, unlock, toggle, play } from './audio'
 const pictures = {
+  carrot:
+    '<g transform="rotate(36 24 24)"><path fill="#83c55b" d="M23 15Q8 5 17 5l5 4Q23 -6 27 8Q41 0 27 16Z"/><path fill="#ff923c" d="M14 19Q15 8 33 15Q39 20 25 44Q22 50 14 19Z"/><path d="M16 23h6m6 5h3m-11 6h4"/></g>',
+  cabbage:
+    '<path fill="#b4da58" d="M15 39Q2 26 13 15Q12 2 25 5Q37 4 36 18Q45 26 30 40Z"/><path fill="#83bf56" d="M17 40Q-1 27 7 16Q16 11 24 33Q32 12 41 17Q48 29 31 41Z"/><path fill="#fff4ca" d="M16 42 12 25 21 33 24 15 27 33 37 24 31 42Z"/>',
+  water:
+    '<path fill="#77cde8" d="M5 17h32v19q-2 9-28 3Z"/><path d="M37 20q15 4 0 13"/><ellipse cx="21" cy="17" rx="16" ry="5" fill="#baefff"/><path fill="#53bde9" d="M21 3q-12 13 0 13t0-13Z"/>',
   feed: '<g transform="rotate(32 25 24)"><path fill="#67412b" d="M25 3C20 9 9 23 11 34c3 15 24 15 27 0C40 23 31 9 25 3Z"/><path stroke="#ffdaa0" stroke-width="3.4" d="M24 9Q11 34 21 40M27 13Q37 33 29 39"/></g><path fill="#ffcb57" d="m9 4 2 5 5 2-5 2-2 5-2-5-5-2 5-2z"/>',
   pet: '<g transform="rotate(26 24 24)"><path fill="#ffca93" d="M11 38C8 33 4 24 6 22q3-3 8 4V12q2-6 6-1v8V8q3-6 6 0v11V9q4-5 6 1v11-7q5-4 6 1v15q-1 6-5 9v5H15v-4Z"/><path d="M14 26q8 0 8 7"/></g><path fill="#ff7867" d="M38 17 31 9q-2-7 6-5l1 2q5-6 8 0 2 4-8 11Z"/>',
   hold: '<path fill="#ff907b" d="M24 23Q7 12 15 6q5-4 9 2 6-7 10-2 6 7-10 17Z"/><g fill="#ffcc98"><path id="hand" d="M20 44v-5C9 36 5 31 4 25L3 14q3-4 5 0l3 11q2-6 7 1l5 6v12Z"/><use href="#hand" transform="translate(48) scale(-1 1)"/></g><path d="m11 25 5 6m21-6-5 6"/>',
@@ -22,61 +30,57 @@ export function panel(title, ...paragraphs) {
   )
   document.querySelector('dialog').showModal()
 }
-let sound = true,
-  ac
-export function play(key) {
-  if (!sound || !window.AudioContext) return
-  ac ??= new AudioContext()
-  ac.resume()
-  const tones = {
-    feed: [590, 780, 990],
-    pet: [740, 990],
-    hold: [494, 622, 740],
-    wheel: [622, 740, 932, 1109],
-    sleep: [622, 494, 370],
-    idle: [660, 520],
-  }
-  ;(tones[key] || tones.pet).forEach((note, i) => {
-    const time = ac.currentTime + i * 0.096
-    const g = ac.createGain(),
-      o = ac.createOscillator()
-    o.frequency.value = note
-    o.connect(g)
-    g.connect(ac.destination)
-    g.gain.setValueAtTime(0, time)
-    g.gain.linearRampToValueAtTime(0.057, time + 0.019)
-    g.gain.exponentialRampToValueAtTime(0.0001, time + 0.47)
-    o.start(time)
-    o.stop(time + 0.5)
-  })
-}
 const buttons = []
+export function updateAudio() {
+  const { sound, music } = audio
+  $('sound').innerHTML = svg(
+    '<path d="M3 9h4l5-4v14l-5-4H3z"/>' +
+      (sound ? '<path d="M16 8q4 4 0 8m3-11q7 7 0 14"/>' : '<path d="m16 10 5 5m-5 0 5-5"/>'),
+    24,
+  )
+  $('sound').title = $('sound').ariaLabel = sound ? '关闭音效' : '开启音效'
+  $('music').title = $('music').ariaLabel = music ? '关闭背景音乐' : '开启背景音乐'
+  $('music').setAttribute('aria-pressed', music)
+}
 export function controls(act, reset) {
   const dialog = document.querySelector('dialog')
   $('help').onclick = () =>
     panel(
       '和栗子玩一会儿',
-      '在栗子身旁移动鼠标，看看它会不会跟着你转头。点栗子摸摸它，点食盆喂瓜子，点跑轮陪它运动。也可以按数字键 1 到 5 选择下方动作。',
-      '选「捧起」，等栗子跑到手边，再跳上手掌。点击「摸摸」可以在掌心里轻抚，选「放下」让它自己跑回去。',
+      '在栗子身旁移动鼠标，看看它会不会跟着你转头。点栗子摸摸它，点食盆喂瓜子，或从左上角喂食篮选胡萝卜、白菜和水，点跑轮陪它运动。也可以按数字键 1 到 5 选择下方动作。',
+      '选「捧起」，等栗子跑到手边，再跳上手掌。在掌心也能喂食、摸摸、哄睡和唤醒，选「放下」让它自己跑回去。',
       '安静观察一会儿，栗子会四处探路、自己去食盆找吃的、刨垫料藏粮、跑轮和打盹。轻点熟睡的栗子可以唤醒它。',
       '拖动场景环顾，滚轮或双指缩放。点右下角按钮恢复视角。',
     )
   $('close').onclick = $('ok').onclick = () => dialog.close()
   $('reset').onclick = reset
-  function update() {
-    $('sound').innerHTML = svg(
-      '<path d="M3 9h4l5-4v14l-5-4H3z"/>' +
-        (sound ? '<path d="M16 8q4 4 0 8m3-11q7 7 0 14"/>' : '<path d="m16 10 5 5m-5 0 5-5"/>'),
-      24,
-    )
-    $('sound').title = $('sound').ariaLabel = sound ? '关闭声音' : '开启声音'
+  window.addEventListener('pointerdown', unlock, { capture: true })
+  window.addEventListener('keydown', unlock, { capture: true })
+  for (const id of ['sound', 'music'])
+    $(id).onclick = () => {
+      toggle(id)
+      updateAudio()
+      if (id === 'sound') play('pet')
+    }
+  updateAudio()
+  function open(show) {
+    $('choices').hidden = !show
+    $('tray').setAttribute('aria-expanded', show)
   }
-  $('sound').onclick = () => {
-    sound = !sound
-    update()
-    play('pet')
+  $('tray').onclick = () => open($('choices').hidden)
+  for (const [id, name] of Object.entries(foods)) {
+    const btn = document.createElement('button')
+    btn.dataset.kind = id
+    btn.innerHTML = svg(pictures[id]) + '<span>' + name + '</span>'
+    btn.onclick = () => {
+      act(id)
+      open(false)
+    }
+    $('choices').append(btn)
   }
-  update()
+  window.addEventListener('pointerdown', (e) => {
+    if (!$('pantry').contains(e.target)) open(false)
+  })
   actions.forEach((id, i) => {
     const btn = document.createElement('button')
     btn.id = id
@@ -86,18 +90,29 @@ export function controls(act, reset) {
     buttons.push(btn)
   })
   window.addEventListener('keydown', (e) => {
-    if (dialog.open || e.repeat || e.altKey || e.ctrlKey || e.metaKey) return
+    if (
+      document.body.classList.contains('immersive') ||
+      dialog.open ||
+      e.repeat ||
+      e.altKey ||
+      e.ctrlKey ||
+      e.metaKey
+    )
+      return
     if (actions[e.key - 1]) act(actions[e.key - 1])
-    if (e.key === 'Escape') reset()
+    if (e.key === 'Escape') {
+      open(false)
+      reset()
+    }
   })
 }
-export function active(id) {
+export function active(id, care = '') {
   buttons.forEach((btn, i) => {
-    btn.setAttribute('aria-pressed', id === btn.id)
+    btn.setAttribute('aria-pressed', id === btn.id || care === btn.id)
     btn.lastChild.textContent =
       id === 'hold' && i === 2
         ? '放下'
-        : id === 'sleep' && i === 4
+        : (id === 'sleep' || care === 'sleep') && i === 4
           ? '唤醒'
           : id === 'wheel' && i === 3
             ? '回来'

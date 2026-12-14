@@ -30,6 +30,23 @@
         </button>
       </div>
     </header>
+    <aside id="pantry" aria-label="照护菜单">
+      <button id="tray" aria-expanded="false" aria-controls="choices">
+        <svg viewBox="0 0 24 24">
+          <path fill="#ffe0a2" d="M3 11h18l-3 8H6z" />
+          <path d="M8 11 11 5m5 6-3-6M5 15h14" />
+        </svg>
+        喂食篮 <span>⌄</span>
+      </button>
+      <div id="choices" hidden></div>
+      <button id="music" aria-pressed="true">
+        <svg viewBox="0 0 24 24">
+          <path d="M9 16V6l11-2v10M9 10l11-2" />
+          <ellipse cx="6" cy="17" rx="3" ry="2.5" />
+          <ellipse cx="17" cy="15" rx="3" ry="2.5" /></svg
+        ><span>音乐</span>
+      </button>
+    </aside>
     <div id="bubble" aria-hidden="true"></div>
     <div id="caption" role="status"></div>
     <nav aria-label="与栗子互动"></nav>

@@ -2,7 +2,9 @@ import { launchChrome } from './chrome.mjs'
 import { preview } from 'vite'
 import assert from 'node:assert/strict'
 
-const server = process.env.SITE ? null : await preview({ preview: { port: 4198, strictPort: true } })
+const server = process.env.SITE
+  ? null
+  : await preview({ preview: { port: 4198, strictPort: true } })
 const browser = await launchChrome()
 try {
   const page = await browser.newPage({ viewport: { width: 1100, height: 820 } })
@@ -31,7 +33,8 @@ try {
   await page.click('#mr')
   await page.waitForFunction(() => sim.activeSession && renderer.xr.isPresenting)
   const pause = (ms) => page.waitForTimeout(ms)
-  const remote = (method, args) => page.evaluate(([m, a]) => sim.remote.dispatch(m, a), [method, args])
+  const remote = (method, args) =>
+    page.evaluate(([m, a]) => sim.remote.dispatch(m, a), [method, args])
   const { position: h } = await remote('get_transform', { device: 'headset' })
   const pose = (poseId, device = 'hand-right') => remote('set_hand_pose', { device, poseId })
   const pinch = async () => {
@@ -121,13 +124,25 @@ try {
   const inspect = () =>
     page.evaluate(() => {
       const world = scene.children.find((o) => Math.abs(o.scale.x - 0.062) < 0.001)
-      const menu = world.children.find(
-        (o) => o.children.length === 7 && o.children.every((b) => b.geometry?.type === 'PlaneGeometry'),
-      )
+      const menu = scene.getObjectByName('care-panel')
       const camera = renderer.xr.getCamera().cameras[0]
       const vec = () => world.position.clone().set(0, 0, 0)
       const eye = camera.getWorldPosition(vec())
-      const buttons = menu.children.map((b) => {
+      const buttons = [
+        'feed',
+        'pet',
+        'hold',
+        'wheel',
+        'sleep',
+        'end',
+        'reposition',
+        'carrot',
+        'cabbage',
+        'water',
+        'music',
+        'sound',
+      ].map((id) => {
+        const b = menu.getObjectByName(id)
         const pos = b.getWorldPosition(vec())
         const facing = b.getWorldDirection(vec()).dot(eye.clone().sub(pos).normalize())
         return { position: pos.toArray(), facing, screen: pos.project(camera).toArray() }
@@ -246,9 +261,14 @@ try {
   // 从站姿低头放到偏右的模拟桌面，再蹲到接近桌面的高度。
   await aim(6, 'idle', 'reposition')
   const placed = () =>
-    page.evaluate(() => scene.children.some((o) => o.visible && Math.abs(o.scale.x - 0.062) < 0.001))
+    page.evaluate(() =>
+      scene.children.some((o) => o.visible && Math.abs(o.scale.x - 0.062) < 0.001),
+    )
   assert.equal(await placed(), false)
-  await remote('look_at', { device: 'headset', target: { x: h.x + 0.21, y: h.y - 0.64, z: h.z - 0.51 } })
+  await remote('look_at', {
+    device: 'headset',
+    target: { x: h.x + 0.21, y: h.y - 0.64, z: h.z - 0.51 },
+  })
   await pause(400)
   await pinch()
   assert.equal(await placed(), true)

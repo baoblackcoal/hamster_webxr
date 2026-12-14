@@ -1,5 +1,19 @@
+import { portion } from './food'
 import * as T from 'three'
-import { mesh, ball, group, cyl, box, shadow, seed, ring, texture, sides, PI, flower } from './shapes'
+import {
+  mesh,
+  ball,
+  group,
+  cyl,
+  box,
+  shadow,
+  seed,
+  ring,
+  texture,
+  sides,
+  PI,
+  flower,
+} from './shapes'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 // 合并固定装饰，减少移动端与头显每帧的绘制次数。
 function batch(root) {
@@ -141,16 +155,6 @@ function treats(p) {
   }
   const daisy = flower(bowl, -0.144, 0.214, 0.485, 0.137)
   daisy.rotation.y = -0.289
-  const carrot = group(p, 3.047, 0.169, 1.705)
-  carrot.rotation.y = 0.633
-  const veg = cyl(carrot, 0xff791d, 0, 0, 0, 0.202, 0.838, 0.034)
-  veg.rotation.z = -1.494
-  ball(carrot, 0xff791d, 0.399, 0.033, 0, 0.111, 0.201, 0.199)
-  for (let i = 0; i < 3; i++) {
-    const leaf = ball(carrot, 0x73aa47, 0.624, 0.126 + i * 0.044, (i - 1) * 0.147, 0.244, 0.078, 0.084)
-    leaf.rotation.set(0, -(i - 1) * 0.477, 0.494)
-  }
-  shadow(p, 3, 0.013, 1.705, 1.437, 0.758)
   return bowl
 }
 export function room(world) {
@@ -180,7 +184,7 @@ export function room(world) {
     ctx.stroke()
   })
   const rug = cyl(world, 0xf39b60, 0, -0.016, 0.207, 3.145, 0.039)
-  rug.scale.z = 0.866
+  rug.scale.set(Math.SQRT2, 1, 0.866 * Math.SQRT2)
   const top = mesh(
     world,
     new T.CircleGeometry(3.123, 100),
@@ -190,12 +194,33 @@ export function room(world) {
     0.207,
   )
   top.rotation.x = -PI / 2
-  top.scale.y = 0.866
+  top.scale.set(Math.SQRT2, 0.866 * Math.SQRT2, 1)
   top.castShadow = false
   const fixed = group(world)
   const home = cottage(fixed),
     ride = wheel(world),
-    bowl = treats(fixed)
+    bowl = treats(world)
+  const pantry = []
+  function pickup(root, id, y = 0) {
+    root.name = 'pickup-' + id
+    const center = group(root, 0, y, 0)
+    pantry.push({ root, id, center })
+  }
+  pickup(bowl, 'feed', 0.5)
+  for (const [id, x, z, size] of [
+    ['carrot', 3.32, 1.27, 1.94],
+    ['cabbage', 2.49, 2.48, 1.85],
+    ['water', 3.71, 0.06, 2.24],
+  ]) {
+    const spot = group(world, x, 0, z)
+    shadow(spot, 0, 0.014, 0, 1.49, 1.19)
+    const item = portion(spot, id)
+    item.position.y = id === 'carrot' ? 0.26 : 0.4
+    item.scale.setScalar(size)
+    if (id === 'carrot') item.rotation.set(0.53, 0.46, -1.42)
+    if (id === 'water') item.rotation.x = 0.15
+    pickup(spot, id, item.position.y)
+  }
   for (const [x, z] of [
     [1.352, 1.45],
     [1.16, 1.712],
@@ -204,7 +229,9 @@ export function room(world) {
     [2.946, 0.267],
     [-1.29, -1.912],
   ]) {
-    seed(fixed, x, 0.082, z, 0.697).rotation.set(PI / 2, 0, Math.random() * 6)
+    const loose = seed(world, x, 0.09, z, 0.93)
+    loose.rotation.set(PI / 2, 0, Math.random() * 6)
+    pickup(loose, 'feed')
     shadow(fixed, x, 0.015, z, 0.38, 0.337)
   }
   for (let i = 0; i < 60; i++) {
@@ -226,5 +253,5 @@ export function room(world) {
   batch(home)
   batch(bowl)
   batch(fixed)
-  return { floor, rug, ride, home, bowl, fixed }
+  return { floor, rug, ride, home, bowl, fixed, pantry }
 }

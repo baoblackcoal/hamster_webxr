@@ -2,7 +2,9 @@ import { MathUtils } from 'three'
 import { journey } from './journey'
 import { routine, palmActivity } from './habits'
 import { track } from './room'
-import { active, play, $ } from './ui'
+import { active, $ } from './ui'
+import { foods } from './food'
+import { play, soundtrack } from './audio'
 const smooth = MathUtils.smoothstep
 const heart =
   '<svg viewBox="0 0 32 28"><path d="M16 27C13 24 1 17 1 9S12-2 16 5C21-2 31 1 31 9S19 25 16 27"/></svg>'
@@ -54,7 +56,24 @@ export function behavior(pet, person, ride) {
     roamX = 0,
     roamZ = 0,
     clock = 0
+  let meal = 'feed',
+    nextFood = 'feed',
+    direct = false,
+    nextDirect = false,
+    care = '',
+    careAt = 0
+  function prepareFood(kind) {
+    meal = kind
+    stash = kind === 'feed' && (mode === 'forage' || meals % 3 !== 1)
+    if (stash && !stored) cheek = meals % 2 === 0 ? 1 : -1
+    startPouch = stored
+    if (kind === 'feed') meals++
+  }
   function enter(id, natural = false) {
+    care = ''
+    cuddle = -10
+    direct = id === 'feed' && nextDirect
+    nextDirect = false
     elapsed = 0
     mode = id
     settled = false
@@ -63,20 +82,15 @@ export function behavior(pet, person, ride) {
     auto = natural
     if (id === 'idle') wait = natural ? 1.2 + Math.random() * 1.6 : 5.6
     if (id === 'roam') {
-      roamX = -0.5 - Math.random() * 0.9
-      roamZ = 1.2 + Math.random() * 0.68
+      roamX = -0.64 - Math.random() * 1.6
+      roamZ = 1.35 + Math.random() * 1.1
     }
     if (id === 'hold') {
       route = journey()
       contact = null
       lost = false
     }
-    if (id === 'feed' || id === 'forage') {
-      stash = id === 'forage' || meals % 3 !== 1
-      if (stash && !stored) cheek = meals % 2 === 0 ? 1 : -1
-      startPouch = stored
-      meals++
-    }
+    if (id === 'feed' || id === 'forage') prepareFood(id === 'feed' ? nextFood : 'feed')
     document.body.dataset.phase = ''
     document.body.dataset.activity = natural ? 'auto' : 'manual'
     active(id)
@@ -88,11 +102,32 @@ export function behavior(pet, person, ride) {
     release = elapsed
     ending = true
   }
-  function act(id) {
-    if (settled && id === 'pet' && !ending) {
-      cuddle = clock
-      play('pet')
+  function act(id, byHand = false) {
+    const kind = foods[id] ? id : null
+    if (mode === 'hold' && !ending && (kind || id === 'sleep' || id === 'pet')) {
+      if (!settled) return
+      careAt = clock
+      cuddle = -10
+      if (kind) {
+        prepareFood(kind)
+        care = 'feed'
+      } else if (id === 'sleep' || care === 'sleep') care = care === 'sleep' ? 'wake' : 'sleep'
+      else {
+        care = ''
+        cuddle = clock
+      }
+      play(care === 'wake' ? 'idle' : id)
+      active(mode, care)
       return
+    }
+    if (kind) {
+      nextFood = kind
+      nextDirect = byHand
+      id = 'feed'
+      if (mode === 'feed') {
+        enter('feed')
+        return
+      }
     }
     if (mode === 'sleep' && id === 'pet') id = 'sleep'
     if (mode === id) id = 'idle'
@@ -132,7 +167,7 @@ export function behavior(pet, person, ride) {
     const a = elapsed,
       exit = ending ? 1 - smooth(a - release, 0, fade) : 1
     const phase = (x, y) => smooth(a, x, y) * exit
-    const pose = {}
+    const pose = { kind: 'feed' }
     let trip = null,
       handPose = '',
       stage = ''
@@ -179,7 +214,8 @@ export function behavior(pet, person, ride) {
       pose.walk = Math.min(1, moving * 1.65)
       pose.low = 0.65 * pose.walk + 0.25 * exit
       pose.sniff = 0.36 * (1 - pose.walk) * exit
-      angle += exit * (ending ? Math.atan2(-x, -z) : -0.58 + 2.24 * s(1.65, 2.6) - 1.7 * s(4.1, 5.2))
+      angle +=
+        exit * (ending ? Math.atan2(-x, -z) : -0.58 + 2.24 * s(1.65, 2.6) - 1.7 * s(4.1, 5.2))
       icon = ''
     }
     if (mode === 'stretch') {
@@ -222,22 +258,23 @@ export function behavior(pet, person, ride) {
       msg = a < 1.22 ? '先闻闻你的手' : '舒服得眯起了眼睛'
       icon = reach > 0.73 ? heart : ''
     }
-    if (mode === 'feed') {
+    if (mode === 'feed' && !direct) {
       const turn = phase(0, 0.9) * (1 - s(1.65, 2.29))
       reach = phase(0, 1.26) * (1 - s(1.68, 2.481))
       angle -= 0.526 * turn
       x = -0.079 * turn
       pose.sniff = 0.158 * turn
     }
-    if (mode === 'feed' || mode === 'forage') {
-      const biteAt = mode === 'feed' ? 1.62 : 2.68
-      const chew = a - biteAt
-      pose.bite = phase(biteAt - 0.34, biteAt + 0.08) * (1 - s(biteAt + 2.45, biteAt + 2.84))
-      snack = mode === 'feed' && chew < 0 && reach > 0.05
+    function eat(chew, weight) {
+      const water = meal === 'water'
+      pose.kind = meal
+      pose.bite = weight * smooth(chew, -0.34, 0.08) * (1 - smooth(chew, 2.45, 2.84))
       const tuck = stash ? smooth(chew, 1.54, 2.38) : 0
-      pose.foodSize = chew >= 0 ? exit * (1 - smooth(chew, stash ? 1.56 : 0.34, 2.38)) : 0
+      pose.foodSize =
+        chew >= 0 ? weight * (1 - smooth(chew, water ? 2.08 : stash ? 1.56 : 0.34, 2.38)) : 0
       pose.tuck = cheek * tuck * pose.bite
       pose.tilt = 0.12 * pose.tuck
+      if (water) pose.gaze = pose.bite * (0.094 + 0.082 * Math.sin(chew * 15))
       if (stash && tuck > 0 && !ending) {
         stored = MathUtils.lerp(startPouch, 1, tuck)
         storedAt = t
@@ -247,12 +284,23 @@ export function behavior(pet, person, ride) {
         chew < 0
           ? auto
             ? '溜到食盆边，挑一颗瓜子'
-            : '嗅嗅，是瓜子！'
-          : chew < 1.68
-            ? '抱紧瓜子，咔嚓咔嚓'
-            : stash
-              ? '把瓜子塞进颊囊，留着慢慢吃'
-              : '嚼一嚼，吃得干干净净'
+            : '嗅嗅，是' + foods[meal] + '！'
+          : water
+            ? '捧着小水杯，咕嘟咕嘟'
+            : chew < 1.68
+              ? {
+                  feed: '抱紧瓜子，咔嚓咔嚓',
+                  carrot: '啃一口脆脆的胡萝卜',
+                  cabbage: '抱着白菜，先咬一口叶尖',
+                }[meal]
+              : stash
+                ? '把瓜子塞进颊囊，留着慢慢吃'
+                : '嚼一嚼，吃得干干净净'
+    }
+    if (mode === 'feed' || mode === 'forage') {
+      const chew = a - (mode === 'forage' ? 2.68 : direct ? 0 : 1.62)
+      snack = mode === 'feed' && chew < 0 && reach > 0.05
+      eat(chew, exit)
     }
     if (mode === 'hold') {
       trip = route.update(dt, isXR, contact, ending, lost)
@@ -272,22 +320,53 @@ export function behavior(pet, person, ride) {
       icon = ''
       settled = trip.onHand
       if (trip.onHand && !trip.returning) {
-        const motion = palmActivity(trip.age, pose)
-        handPose = motion.id
-        msg = motion.caption
-        icon = motion.id === 'nap' ? 'Zzz' : motion.id === 'rest' ? heart : ''
-        if (t - cuddle < 1.8) {
-          const k = smooth(t - cuddle, 0, 0.25) * (1 - smooth(t - cuddle, 1.34, 1.8))
-          pose.joy = k
-          pose.tilt = 0.23 * k
-          pose.wash = pose.sleep = 0
-          handPose = 'nuzzle'
-          icon = heart
-          msg = '蹭蹭你的手指'
+        const age = t - careAt
+        if ((care === 'feed' && age > 2.94) || (care === 'wake' && age > 1.15)) {
+          care = ''
+          active(mode)
+        }
+        if (care === 'feed') {
+          handPose = 'feed'
+          eat(age, 1)
+        } else if (care === 'sleep' || care === 'wake') {
+          const asleep = care === 'sleep'
+          const k = asleep ? smooth(age, 0.25, 1.8) : 1 - smooth(age, 0, 0.8)
+          handPose = care
+          pose.yawn = asleep ? smooth(age, 0, 0.46) * (1 - smooth(age, 0.65, 1.14)) : 0
+          pose.sleep = k
+          pose.low = 0.56 * k
+          const sway = Math.sin(age * 4) * Math.exp(-age * 0.65)
+          pose.tilt = 0.085 * sway
+          if (!isXR && asleep) {
+            pose.lift += 0.068 * sway
+            x += 0.068 * sway
+          }
+          pose.stretch = asleep ? 0 : 0.55 * Math.sin(age * 2.7)
+          icon = asleep ? 'Zzz' : heart
+          msg = asleep
+            ? age < 1.6
+              ? '轻轻摇一摇，打个哈欠'
+              : '窝在掌心睡着了，轻触唤醒'
+            : '伸个懒腰，醒啦'
+        } else {
+          const motion = palmActivity(trip.age, pose)
+          handPose = motion.id
+          msg = motion.caption
+          icon = motion.id === 'nap' ? 'Zzz' : motion.id === 'rest' ? heart : ''
+          if (t - cuddle < 1.8) {
+            const k = smooth(t - cuddle, 0, 0.25) * (1 - smooth(t - cuddle, 1.34, 1.8))
+            pose.joy = k
+            pose.tilt = 0.23 * k
+            pose.wash = pose.sleep = 0
+            handPose = 'nuzzle'
+            icon = heart
+            msg = '蹭蹭你的手指'
+          }
         }
       }
     }
     if (mode === 'sleep') {
+      pose.yawn = auto ? 0 : phase(0, 0.38) * (1 - s(0.48, 1.05))
       let k = auto ? phase(1.65, 3.01) : phase(0, 1.26)
       pose.sleep = k
       pose.low = (pose.low || 0) + k * 0.61
@@ -306,13 +385,19 @@ export function behavior(pet, person, ride) {
       pose.walk = Math.min(1, f * 3) * pace
       pose.stride = 16 * a - 0.95 * Math.cos(a * 2.1)
       angle += f * ((ending ? -0.34 : 2.8) * (1 - on) + 1.297 * on)
+      pose.wheel = on * pace
       ride.hoop.rotation.z -= dt * 3.56 * on * pace
       msg = auto ? '' : '哒哒哒，跑起来啦'
       icon = ''
     }
+    soundtrack(pose)
     pose.pouch = stored
     pose.cheek = cheek
     const data = document.body.dataset
+    const food = pose.bite > 0.05 ? pose.kind : ''
+    if (data.food !== food) data.food = food
+    const sleeping = pose.sleep > 0.6 ? 'yes' : ''
+    if (data.sleeping !== sleeping) data.sleeping = sleeping
     const full = stored > 0.72 ? 'full' : ''
     if (data.pouch !== full) data.pouch = full
     if (data.phase !== stage) data.phase = stage
@@ -321,18 +406,22 @@ export function behavior(pet, person, ride) {
     pet.pivot.position.set(x, 0, z)
     pet.root.scale.setScalar(mode === 'wheel' ? 1 - 0.124 * phase(0.784, 1.55) : 1)
     const diff = angle - pet.root.rotation.y
-    pet.root.rotation.y += MathUtils.clamp(Math.atan2(Math.sin(diff), Math.cos(diff)), -dt * 9, dt * 9)
+    pet.root.rotation.y += MathUtils.clamp(
+      Math.atan2(Math.sin(diff), Math.cos(diff)),
+      -dt * 9,
+      dt * 9,
+    )
     pet.pose(t, pose)
     pet.ground.visible = !trip?.onHand
     if (!isXR)
       person.pose(
         t,
-        trip?.palm || { x, z },
+        trip?.onHand ? { x, z } : trip?.palm || { x, z },
         mode,
         reach,
         mobile ? -1.785 : -2.074,
-        trip?.palm.y ?? pose.lift ?? 0,
-        snack,
+        trip?.onHand ? pose.lift : (trip?.palm.y ?? pose.lift ?? 0),
+        snack && meal,
       )
     if (bubble !== icon) {
       $('bubble').innerHTML = icon
@@ -346,7 +435,9 @@ export function behavior(pet, person, ride) {
       mode,
       reach,
       lift: pose.lift || 0,
-      snack,
+      snack: snack && meal,
+      sleeping: pose.sleep > 0.6,
+      care,
       onHand: trip?.onHand,
       travel: trip && (!trip.onHand || trip.returning) ? msg : '',
       stage,
@@ -365,6 +456,9 @@ export function behavior(pet, person, ride) {
     disconnect() {
       lost = true
       finish('idle')
+    },
+    get sleeping() {
+      return mode === 'sleep' || care === 'sleep'
     },
     get settled() {
       return settled

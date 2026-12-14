@@ -347,3 +347,106 @@ dialog p {
     bottom: 16px;
   }
 }
+
+#pantry {
+  position: fixed;
+  z-index: 4;
+  top: max(94px, calc(env(safe-area-inset-top) + 66px));
+  left: 3%;
+  background: #fff9eaf7;
+  box-shadow: var(--shadow);
+  border: 2px solid #fffff5;
+  border-radius: 23px;
+  padding: 5px;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  width: 190px;
+  gap: 4px;
+}
+body.immersive #pantry {
+  display: none;
+}
+#pantry button {
+  border-radius: 17px;
+  gap: 4px;
+  min-height: 39px;
+  font-size: 14px;
+  background: transparent;
+  padding: 5px 7px;
+}
+#pantry svg {
+  width: 22px;
+  height: 22px;
+}
+#pantry #tray {
+  flex: 1;
+}
+#tray span {
+  font-size: 16px;
+  margin-top: -5px;
+}
+#tray[aria-expanded='true'] span {
+  transform: rotate(180deg);
+  margin: 5px 0 0;
+}
+#pantry #music[aria-pressed='true'] {
+  background: #d9f0d9;
+  color: #315f4e;
+}
+#pantry #music[aria-pressed='false'] {
+  opacity: 0.68;
+  text-decoration: line-through;
+}
+#choices:not([hidden]) {
+  order: 3;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  width: 100%;
+  gap: 4px;
+}
+#pantry #choices button {
+  flex-direction: column;
+  padding: 6px 4px;
+  background: #fff0d6;
+}
+#choices svg {
+  width: 32px;
+  height: 32px;
+  stroke: #683917;
+  stroke-width: 2.2;
+}
+#pantry button:hover,
+#pantry #choices button:hover {
+  background: #ffdfab;
+}
+@media (max-width: 720px), (max-height: 570px) {
+  #pantry {
+    top: max(62px, calc(env(safe-area-inset-top) + 46px));
+    padding: 3px;
+    width: 161px;
+  }
+  #pantry button {
+    font-size: 13px;
+    gap: 3px;
+    padding: 4px;
+    min-height: 34px;
+  }
+  #pantry svg {
+    width: 18px;
+    height: 18px;
+  }
+  #pantry #choices button {
+    min-height: 44px;
+  }
+  #choices svg {
+    width: 25px;
+    height: 25px;
+  }
+}
+@media (max-height: 420px) {
+  #pantry #choices button {
+    flex-direction: row;
+    min-height: 34px;
+  }
+}

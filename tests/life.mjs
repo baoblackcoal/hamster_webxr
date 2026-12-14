@@ -2,7 +2,9 @@ import { launchChrome } from './chrome.mjs'
 import { preview } from 'vite'
 import assert from 'node:assert/strict'
 
-const server = process.env.SITE ? null : await preview({ preview: { port: 4195, strictPort: true } })
+const server = process.env.SITE
+  ? null
+  : await preview({ preview: { port: 4195, strictPort: true } })
 const browser = await launchChrome()
 try {
   const page = await browser.newPage({ viewport: { width: 1100, height: 740 } })
@@ -10,6 +12,22 @@ try {
   page.on('pageerror', (e) => errors.push(e.message))
   await page.addInitScript(() => {
     window.log = []
+    window.fxSamples = {}
+    const connect = AudioNode.prototype.connect
+    AudioNode.prototype.connect = function (dest, ...other) {
+      if (dest instanceof AudioDestinationNode && !window.fxMeter) {
+        window.fxMeter = this.context.createAnalyser()
+        connect.call(this, fxMeter)
+        const buf = new Float32Array(fxMeter.fftSize)
+        setInterval(() => {
+          const { activity, action } = document.body.dataset
+          if (activity !== 'auto') return
+          fxMeter.getFloatTimeDomainData(buf)
+          if (buf.some((v) => Math.abs(v) > 0.001)) fxSamples[action] = (fxSamples[action] || 0) + 1
+        }, 40)
+      }
+      return connect.call(this, dest, ...other)
+    }
     addEventListener('DOMContentLoaded', () => {
       let prev = ''
       new MutationObserver(() => {
@@ -52,7 +70,17 @@ try {
       .filter((p, i, a) => p !== a[i - 1]),
   )
   console.log('往返', phases)
-  assert.deepEqual(phases, ['approach', 'down', 'floor', 'onto', 'palm', 'off', 'back', 'up', 'home'])
+  assert.deepEqual(phases, [
+    'approach',
+    'down',
+    'floor',
+    'onto',
+    'palm',
+    'off',
+    'back',
+    'up',
+    'home',
+  ])
   await click('feed')
   await wait('pouch', 'full')
   await page.waitForTimeout(420)
@@ -80,6 +108,10 @@ try {
     await page.waitForTimeout(310)
   }
   assert.deepEqual(seen.sort(), expected.sort())
+  const levels = await page.evaluate(() => fxSamples)
+  console.log('自主动作音效采样', levels)
+  for (const action of ['dig', 'wheel', 'forage'])
+    assert(levels[action] > 2, action + ' 没有对应声音')
   await click('pet')
   await wait('action', 'pet')
   assert.deepEqual(errors, [])

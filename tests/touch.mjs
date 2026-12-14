@@ -2,7 +2,9 @@ import { launchChrome } from './chrome.mjs'
 import assert from 'node:assert/strict'
 import { preview } from 'vite'
 
-const server = process.env.SITE ? null : await preview({ preview: { port: 4193, strictPort: true } })
+const server = process.env.SITE
+  ? null
+  : await preview({ preview: { port: 4193, strictPort: true } })
 const browser = await launchChrome()
 try {
   const page = await browser.newPage({
@@ -37,6 +39,12 @@ try {
   await page.waitForSelector('body[data-action="idle"]', { timeout: 3000 })
   await page.waitForTimeout(550)
   await page.screenshot({ path: 'test-output/touch.jpg', quality: 91 })
+  await page.tap('#tray')
+  await page.tap('#choices [data-kind=cabbage]')
+  await page.waitForSelector('body[data-food="cabbage"]', { timeout: 7000 })
+  await page.screenshot({ path: 'test-output/mobile-cabbage.jpg', quality: 91 })
+  assert.equal(await page.getAttribute('#tray', 'aria-expanded'), 'false')
+  console.log('触屏喂食篮选择白菜通过')
   assert.deepEqual(errors, [])
   console.log('模拟拒绝授权后，触摸抚摸、哄睡与唤醒通过')
 } finally {

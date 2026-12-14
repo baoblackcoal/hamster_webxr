@@ -2,7 +2,9 @@ import { launchChrome } from './chrome.mjs'
 import { preview } from 'vite'
 import assert from 'node:assert/strict'
 
-const server = process.env.SITE ? null : await preview({ preview: { port: 4192, strictPort: true } })
+const server = process.env.SITE
+  ? null
+  : await preview({ preview: { port: 4192, strictPort: true } })
 const browser = await launchChrome()
 try {
   const page = await browser.newPage({ viewport: { width: 1100, height: 740 } })
@@ -14,7 +16,8 @@ try {
   page.on('console', (m) => {
     if (m.type() === 'error') console.error(m.text().slice(0, 250))
   })
-  const snap = async (name) => page.screenshot({ path: 'test-output/' + name + '.jpg', quality: 91 })
+  const snap = async (name) =>
+    page.screenshot({ path: 'test-output/' + name + '.jpg', quality: 91 })
   const state = async (name) =>
     page.waitForSelector('body[data-action="' + name + '"]', { timeout: 7500 })
   const click = async (name) => page.locator('#' + name).click({ timeout: 5000 })
@@ -25,7 +28,7 @@ try {
     await click('help')
     await click('ok')
     await click('sound')
-    assert.equal(await page.locator('#sound').getAttribute('title'), '开启声音')
+    assert.equal(await page.locator('#sound').getAttribute('title'), '开启音效')
     await click('sound')
     await click('mr')
     await click('ok')
@@ -113,13 +116,14 @@ try {
         let count = 0
         for (let i = 0; i < rgba.length; i += 4) {
           const [r, g, b] = [rgba[i], rgba[i + 1], rgba[i + 2]]
-          if (r < 85 && g > 195 && (hit ? b > 145 && b < 200 : b > 224)) count++
+          if (r < 85 && g > 195 && ((b > 145 && b < 200) || b > 224)) count++
         }
         return count
       },
       { data: png.toString('base64'), hit },
     )
-    assert(pixels > 30, name + ' 未显示射线，像素数为 ' + pixels)
+    if (hit) assert(pixels > 30, name + ' 未显示菜单射线')
+    else assert(pixels < 15, name + ' 菜单外射线仍然可见')
     console.log(name, pixels)
   }
   const remote = (method, args) =>
@@ -145,11 +149,18 @@ try {
   }
   await select()
   await snap('placed')
+  await checkBeam('controller-off-panel')
+  await remote('set_transform', {
+    device: 'controller-right',
+    position: { x: -0.313, y: head.y + 0.224, z: -0.3 },
+    orientation: { pitch: 0, yaw: 0, roll: 0 },
+  })
+  await wait(280)
   await checkBeam('controller-hit', true)
   await remote('set_input_mode', { mode: 'hand' })
   await remote('set_transform', {
     device: 'hand-right',
-    position: { x: -0.03475, y: head.y - 0.152, z: -0.3 },
+    position: { x: -0.407, y: head.y + 0.175, z: -0.3 },
     orientation: { pitch: 0, yaw: 0, roll: 0 },
   })
   await wait(350)
@@ -157,6 +168,13 @@ try {
   await remote('select', { device: 'hand-right' })
   await state('hold')
   await wait(1150)
+  await remote('set_transform', {
+    device: 'hand-right',
+    position: { x: 0.15, y: head.y - 0.1, z: -0.3 },
+    orientation: { pitch: 0, yaw: 0, roll: 0 },
+  })
+  await wait(340)
+  await checkBeam('hand-off-panel')
   await remote('select', { device: 'hand-right' })
   await state('idle')
   await remote('set_input_mode', { mode: 'controller' })
@@ -165,11 +183,12 @@ try {
   await snap('xr-pet')
   console.log('模拟控制器选中后', await page.locator('body').getAttribute('data-action'))
   await state('pet')
-  // 视线前方的默认放置环距头显 68 厘米，正前方的按钮栏再靠近约 18 厘米。
+  // 默认视角下左上菜单的各按钮中心。
   async function aimAt(index) {
     await page.evaluate((i) => {
       const d = deviceSim
-      d.controllers.right.position.set((i - 2.5) * 0.0695, d.position.y - 0.152, -0.3)
+      const [x, y] = { 0: [-0.407, 0.273], 2: [-0.407, 0.175], 5: [-0.219, 0.126] }[i]
+      d.controllers.right.position.set(x, d.position.y + y, -0.3)
     }, index)
     await wait(170)
     await select()

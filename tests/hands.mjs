@@ -2,7 +2,9 @@ import { launchChrome } from './chrome.mjs'
 import { preview } from 'vite'
 import assert from 'node:assert/strict'
 
-const server = process.env.SITE ? null : await preview({ preview: { port: 4196, strictPort: true } })
+const server = process.env.SITE
+  ? null
+  : await preview({ preview: { port: 4196, strictPort: true } })
 const browser = await launchChrome()
 try {
   const page = await browser.newPage({ viewport: { width: 1100, height: 820 } })
@@ -13,7 +15,8 @@ try {
   })
   const pause = (ms) => page.waitForTimeout(ms)
   const snap = (name) => page.screenshot({ path: 'test-output/hands-' + name + '.png' })
-  const state = async (id) => page.waitForSelector('body[data-action="' + id + '"]', { timeout: 10000 })
+  const state = async (id) =>
+    page.waitForSelector('body[data-action="' + id + '"]', { timeout: 10000 })
   await page.goto(process.env.SITE || 'http://localhost:4196/')
   await state('idle')
   await page.addScriptTag({ path: 'node_modules/iwer/build/iwer.min.js' })
@@ -24,7 +27,8 @@ try {
   })
   await page.click('#mr')
   await page.waitForFunction(() => sim.activeSession)
-  const remote = (method, args) => page.evaluate(([m, a]) => sim.remote.dispatch(m, a), [method, args])
+  const remote = (method, args) =>
+    page.evaluate(([m, a]) => sim.remote.dispatch(m, a), [method, args])
   const right = 'hand-right',
     left = 'hand-left'
   const { position: head } = await remote('get_transform', { device: 'headset' })
@@ -36,7 +40,14 @@ try {
       orientation: { pitch: 0, yaw: 0, roll: 0 },
     })
   const pose = (device, poseId) => remote('set_hand_pose', { device, poseId })
-  const button = (i, device = right) => move(device, (i - 2.5) * 0.0695, -0.152, -0.32)
+  const coords = [
+    [-0.407, 0.273],
+    [-0.313, 0.224],
+    [-0.407, 0.175],
+    [-0.313, 0.175],
+    [-0.219, 0.224],
+  ]
+  const button = (i, device = right) => move(device, ...(coords[i] || [-0.313, 0.126]), -0.32)
   const pinch = async (device = right) => {
     await pose(device, 'pinch')
     await pause(360)
@@ -120,7 +131,7 @@ try {
   await state('pet')
   await pause(1670)
   await snap('stroke')
-  await move(right, 0.10425, -0.152, -0.49765, 'index-tip')
+  await move(right, -0.219, 0.224, -0.569, 'index-tip')
   await state('sleep')
   await pause(1420)
   await snap('sleep')
@@ -135,10 +146,11 @@ try {
   await snap('relocate')
   await move(right, 0.21, -0.14, -0.36)
   await pinch()
-  await move(right, 0, -0.09, -0.32)
+  await move(right, 0, -0.09, -0.66, 'index-tip')
   await pause(200)
   await pinch()
   await state('hold')
+  await move(right, 0.11, -0.108, -0.38, 'grip')
   await page.waitForSelector('body[data-phase="palm"]', { timeout: 11000 })
   await pause(650)
   await snap('pick-up')

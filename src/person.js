@@ -1,5 +1,6 @@
+import { serving } from './food'
 import * as T from 'three'
-import { ball, group, mesh, line, flower, blush, glow, shadow, seed, sides, v, PI } from './shapes'
+import { ball, group, mesh, line, flower, blush, glow, shadow, sides, v, PI } from './shapes'
 const skin = 0xffc29a,
   hair = 0x703920,
   cocoa = 0x54271a,
@@ -61,7 +62,14 @@ export function keeper(parent) {
     const lock = ball(face, hair, j * 1.318, 0.34, 0.729, 0.29, 0.995, 0.382)
     lock.rotation.z = j * 0.146
     for (let n = 0; n < 3; n++) {
-      ball(face, 0xe98b71, j * (0.717 + n * 0.081), -0.435 + 0.054 * (n % 2), 1.163 - n * 0.054, 0.023)
+      ball(
+        face,
+        0xe98b71,
+        j * (0.717 + n * 0.081),
+        -0.435 + 0.054 * (n % 2),
+        1.163 - n * 0.054,
+        0.023,
+      )
     }
   }
   ball(face, skin, 0, -0.417, 1.331, 0.133, 0.104, 0.115)
@@ -80,8 +88,16 @@ export function keeper(parent) {
   for (let i = -3; i <= 3; i++) {
     const b = group(face, i * 0.338, 1.066, 1.139 - 0.044 * i * i)
     b.rotation.y = i * 0.266
-    ball(b, i % 2 ? hair : 0x773e25, 0, 0, 0, 0.385, 0.638 + 0.077 * Math.cos(i * 2), 0.298).rotation.z =
-      i < 1 ? -0.489 : 0.445
+    ball(
+      b,
+      i % 2 ? hair : 0x773e25,
+      0,
+      0,
+      0,
+      0.385,
+      0.638 + 0.077 * Math.cos(i * 2),
+      0.298,
+    ).rotation.z = i < 1 ? -0.489 : 0.445
   }
   const pin = flower(face, -1.119, 0.681, 1.285, 0.313, 0xffe389)
   pin.rotation.y = -0.57
@@ -117,7 +133,8 @@ export function keeper(parent) {
   }
   const thumb = ball(palm, skin, -0.047, 0.019, 0.441, 0.488, 0.151, 0.176)
   thumb.rotation.y = -0.412
-  const snack = seed(palm, 1.108, -0.032, -0.321, 0.89)
+  const snack = serving(palm, 1.108, -0.032, -0.321)
+  snack.scale.setScalar(0.89)
   snack.rotation.z = -0.704
   const shade = shadow(g, 0, 0.016, 0, 2.97, 1.678)
   function pose(t, pet, action, mix, restX, petY, foodVisible) {
@@ -153,7 +170,8 @@ export function keeper(parent) {
     }
     thumb.position.z = 0.441 - (feeding ? 0.604 * mix : 0)
     thumb.position.x = -0.047 + (feeding ? 0.746 * mix : 0)
-    snack.visible = foodVisible
+    snack.show(foodVisible)
+    snack.rotation.z = foodVisible === 'water' ? 0 : -0.704
     shade.position.x = arm.position.x
     shade.position.z = arm.position.z
     shade.material.opacity = 0.37 / (1 + arm.position.y * 4)

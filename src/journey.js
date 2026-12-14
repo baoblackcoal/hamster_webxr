@@ -3,7 +3,7 @@ import { Vector3, MathUtils } from 'three'
 const v = (...a) => new Vector3(...a)
 const smooth = MathUtils.smoothstep
 const floor = -0.035
-const rest = v(-1.48, 0.5, 2.23),
+const rest = v(-1.48, 0.5, 3.08),
   raised = v(-0.17, 1.06, 0.45)
 const jumps = new Set(['down', 'onto', 'off', 'up', 'miss'])
 const gravity = 9.81 / 0.062
@@ -54,8 +54,8 @@ export function journey() {
     if (!xr) palm.lerpVectors(rest, raised, smooth(raisedBy, 0, 1))
     if (!last || (xr && contact && phase === 'approach' && age < 0.18)) {
       side = palm.x > 0 ? -1 : 1
-      edge.set(side * 0.49, 0, 2.35)
-      landing.set(side * 0.67, floor, 3.42)
+      edge.set(side * 0.49, 0, 3.49)
+      landing.set(side * 0.67, floor, 4.53)
     }
     last = phase
     const pose = {}
@@ -90,19 +90,19 @@ export function journey() {
       if (returning) begin('back')
       else {
         // 将最后一步留给小跳，掌心移动时只在地面追随它。
-        goal.set(palm.x, floor, Math.max(3.18, palm.z))
-        if (!inReach) goal.set(0, floor, 3.55)
+        goal.set(palm.x, floor, Math.max(3.78, palm.z))
+        if (!inReach) goal.set(0, floor, 4.44)
         const d = pos.distanceTo(goal)
         const gap = Math.hypot(pos.x - palm.x, pos.z - palm.z)
         if (groundWalk < 0.87 && gap < 1.65) {
-          step(goal.set(landing.x - side * 1.1, floor, 3.5))
+          step(goal.set(landing.x - side * 1.1, floor, 4.46))
         } else if (d > 0.12 && (gap > 1.24 || age < 0.32)) {
           step(goal)
         } else {
           turn(heading(palm), dt)
           pose.sniff = 0.38
           if (!nearFloor || !inReach || (!contact && xr)) caption = cue
-          else if (age > 0.32 && gap < 1.92) begin('onto', palm)
+          else if (age > 0.32 && gap < 2.46) begin('onto', palm)
         }
       }
     } else if (phase === 'palm') {
@@ -117,7 +117,7 @@ export function journey() {
         caption = '先放低手掌，再跳下去'
         if (lost || (!xr && raisedBy === 0) || (xr && nearFloor && inReach)) {
           // 返回时向垫子方向跳下，留出一段沿着垫边跑的距离。
-          goal.set(palm.x + side * 0.5, floor, Math.max(3.35, palm.z - 0.94))
+          goal.set(palm.x + side * 0.5, floor, Math.max(4.16, palm.z - 0.94))
           if (goal.distanceTo(landing) < 1.05) goal.x = landing.x - side * 1.18
           begin('off', goal)
         } else if (xr) caption = cue

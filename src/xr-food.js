@@ -1,0 +1,118 @@
+import { v, group, add } from './shapes'
+import { foods, serving } from './food'
+import * as T from 'three'
+
+// 取物按两指的中点定位。手指真正松开前不重复取物，单手丢失也不影响托举手。
+export function feeding(scene, env, pet, game, message) {
+  const center = v(),
+    mouth = v()
+  const hands = [0, 1].map(() => {
+    const root = group(scene)
+    const item = serving(root)
+    item.scale.setScalar(0.078)
+    const halo = add(
+      root,
+      new T.Mesh(
+        new T.TorusGeometry(0.029, 0.0016, 8, 40),
+        new T.MeshBasicMaterial({
+          color: 0xffda73,
+          depthWrite: false,
+          transparent: true,
+          opacity: 0.9,
+        }),
+      ),
+    )
+    halo.rotation.x = -Math.PI / 2
+    halo.visible = false
+    root.visible = false
+    return { root, item, halo }
+  })
+  let owner = null,
+    kind = '',
+    source = null
+  function clear() {
+    if (source) source.visible = true
+    owner = source = null
+    kind = ''
+    for (const h of hands) h.root.visible = false
+    document.body.dataset.pickup = ''
+  }
+  function start(inputs) {
+    for (const h of hands) h.root.visible = false
+    if (owner && !inputs.includes(owner)) clear()
+  }
+  function update(input, i, hand, g, pressed, now, allowed) {
+    if (!input.hand) return false
+    const { root, item, halo } = hands[i]
+    const pin = hand.pin
+    const tracked = hand.tracked && Number.isFinite(hand.gap)
+    if (owner === input) {
+      if (!tracked) {
+        g.missing ??= now
+        if (now - g.missing > 320) clear()
+        return true
+      }
+      g.missing = null
+      if (!allowed) {
+        clear()
+        return true
+      }
+      root.visible = true
+      root.position.copy(pin)
+      item.show(kind)
+      halo.visible = false
+      const d = pet.mouth.getWorldPosition(mouth).distanceTo(pin)
+      if (d < (kind === 'water' ? 0.053 : 0.046)) {
+        g.fedAt = now
+        game.act(kind, true)
+        message(kind === 'water' ? '咕嘟，喝一小口' : '接住了' + foods[kind], 850)
+        clear()
+        g.hover = null
+      } else if (!g.pinch.down) {
+        clear()
+        message('已放回食物', 700)
+      }
+      return true
+    }
+    if (owner || !tracked || !allowed) return false
+    let closest = null,
+      distance = Infinity
+    for (const p of env.pantry) {
+      p.center.getWorldPosition(center)
+      const d = pin.distanceTo(center)
+      if (d < distance && d < (p.root === env.bowl ? 0.053 : 0.043)) {
+        closest = p
+        distance = d
+      }
+    }
+    if (!closest) return false
+    root.visible = true
+    closest.center.getWorldPosition(root.position)
+    item.show(null)
+    halo.visible = true
+    if (pressed) {
+      owner = input
+      kind = closest.id
+      if (closest.root !== env.bowl) {
+        source = closest.root
+        source.visible = false
+      }
+      g.missing = null
+      g.hover = null
+      document.body.dataset.pickup = kind
+      message('捏住' + foods[kind] + '，送到嘴边', 2400)
+      root.position.copy(pin)
+      item.show(kind)
+      halo.visible = false
+    }
+    return true
+  }
+  return {
+    clear,
+    start,
+    update,
+    get busy() {
+      return !!owner
+    },
+  }
+}

@@ -75,7 +75,9 @@ async function run() {
     [3, 'wheel', 2350],
     [4, 'sleep', 3350],
   ]) {
-    await aim((index - 2.5) * 0.0695, 1.448)
+    await aim(
+      ...{ 0: [-0.407, 1.873], 2: [-0.407, 1.775], 3: [-0.313, 1.775], 4: [-0.219, 1.824] }[index],
+    )
     await select()
     await delay(ms)
     await screenshot(name)
@@ -93,7 +95,7 @@ async function run() {
     })
   await invoke('xr_set_input_mode', { mode: 'hand' })
   await invoke('xr_set_hand_pose', { device: hand, poseId: 'point' })
-  await move(-0.03475, 1.448, -0.34)
+  await move(-0.407, 1.775, -0.34)
   await delay(350)
   await screenshot('hand-ray')
   await select(hand)
@@ -108,7 +110,7 @@ async function run() {
   await delay(1800)
   await screenshot('finger')
   await invoke('xr_set_input_mode', { mode: 'controller' })
-  await aim(0.17375, 1.448)
+  await aim(-0.219, 1.726)
   try {
     await select()
   } catch (error) {
