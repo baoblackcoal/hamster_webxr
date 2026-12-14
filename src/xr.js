@@ -84,7 +84,12 @@ export function initXR({ scene, world, renderer, env, game, person, pet, resize 
   function setText(item, text) {
     if (item.userData.text === text) return
     if (!statusMaps.has(text)) {
-      const tag = label(new T.Group(), text, 4.64, 0.5)
+      const tag = label(
+        new T.Group(),
+        text,
+        item.geometry.parameters.width,
+        item.geometry.parameters.height,
+      )
       statusMaps.set(text, tag.material.map)
       tag.geometry.dispose()
       tag.material.dispose()
@@ -172,7 +177,14 @@ export function initXR({ scene, world, renderer, env, game, person, pet, resize 
   const rays = new T.Raycaster()
   rays.params.Line.threshold = 0.001
   const pointer = [createPointer(scene), createPointer(scene)]
-  const targets = [pet.root, ...env.pantry.map((p) => p.root), env.home, env.ride.base]
+  const targets = [
+    pet.root,
+    env.bowl,
+    env.soil.root,
+    ...env.pantry.map((p) => p.root),
+    env.home,
+    env.ride.base,
+  ]
   const offered = serving(world)
   const follow = v()
   function restore() {
@@ -216,6 +228,8 @@ export function initXR({ scene, world, renderer, env, game, person, pet, resize 
     })
     for (let node = hit?.object; node; node = node.parent) {
       if (node === pet.root) return 'pet'
+      if (node === env.bowl) return 'feed'
+      if (node === env.soil.root) return 'soil'
       if (node === env.home) return 'sleep'
       if (node === env.ride.base) return 'wheel'
       const snack = env.pantry.find((p) => p.root === node)
@@ -245,6 +259,11 @@ export function initXR({ scene, world, renderer, env, game, person, pet, resize 
     if (action === 'drag') return
     if (foods[action] && !game.supplies.available(action)) {
       message(foods[action] + ' · ' + game.supplies.labels[action])
+      return
+    }
+    if (action === 'soil') {
+      game.act('soil')
+      message(env.soil.filling ? '添上新土啦' : '到盆里刨一刨')
       return
     }
     if (stateHolds(input) && !action) action = 'hold'
@@ -375,6 +394,14 @@ export function initXR({ scene, world, renderer, env, game, person, pet, resize 
       g.poke = g.hover = null
       expires = 0
       return false
+    }
+    if (pin && placed && !grab && !board.moving && !stateHolds(input) && !poke && !onPet) {
+      const p = env.soil.root.worldToLocal(localPin.copy(pin))
+      if (Math.hypot(p.x, p.z) < 1.08 && p.y > 0 && p.y < 1.14) {
+        if (pressed) command(input, 'soil')
+        else if (!g.pinch.down) message(env.soil.full ? '捏合邀请栗子刨土' : '捏合给土盆添土', 250)
+        return false
+      }
     }
     const action =
       poke || aimed || (onPet ? (game.sleeping || game.settled ? 'pet' : 'hold') : null)
@@ -597,7 +624,8 @@ export function initXR({ scene, world, renderer, env, game, person, pet, resize 
                 ? state.care || state.handPose === 'nuzzle'
                   ? state.caption
                   : holdText
-                : state.caption || help,
+                : state.caption ||
+                  (Math.floor(now / 3500) % 2 ? '栗子的心情 · ' + state.mood : help),
     )
     near = touching
     // 头显中由用户的掌心或控制器承托。追踪丢失时让栗子回垫子。
@@ -639,7 +667,8 @@ export function initXR({ scene, world, renderer, env, game, person, pet, resize 
       }
       if (state.snack) offered.position.copy(follow).lerp(v(-0.57, 1.092, 0.77), state.reach)
     } else follow.set(0, 0, 0)
-    if (state.sleeping) {
+    if (state.sleeping || state.mood === '生气') {
+      setText(sleepTag, state.sleeping ? 'Z z z' : '生气啦')
       sleepTag.visible = true
       pet.head.getWorldPosition(sleepTag.position)
       sleepTag.position.y += 0.066 + Math.sin(now / 480) * 0.006

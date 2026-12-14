@@ -1,5 +1,6 @@
 import * as T from 'three'
 import { group, v } from './shapes'
+import { serving } from './food'
 import { room } from './room'
 import { keeper } from './person'
 import { hamster } from './hamster'
@@ -93,6 +94,26 @@ function view() {
     ((1 - pos.y) * innerHeight) / 2 +
     'px)'
 }
+const preview = serving(world)
+const matPlane = new T.Plane(v(0, 1, 0), 0)
+function dragFood(e, drop = false) {
+  aim(e)
+  const point = ray.ray.intersectPlane(matPlane, v())
+  const id = drag.item.id
+  if (drop) {
+    preview.show(null)
+    if (hits(pet.root)) game.act(id, true)
+    else if (point) game.supplies.place(point)
+    game.supplies.release()
+    document.body.dataset.pickup = ''
+  } else if (point) {
+    document.body.dataset.pickup = id
+    if (hits(pet.root)) pet.mouth.getWorldPosition(preview.position)
+    else preview.position.copy(point).y = 0.35
+    preview.scale.setScalar(id === 'feed' ? 1.2 : 1.77)
+    preview.show(id)
+  }
+}
 const ray = new T.Raycaster(),
   pointers = new Map()
 let moved = 0,
@@ -112,7 +133,11 @@ function hits(object) {
 function dragPet(e) {
   aim(e)
   const point = v()
-  if (hits(env.home)) {
+  if (hits(env.ride.base)) {
+    point.copy(env.ride.base.position).add(v(0, 0.68, 0.23))
+  } else if (hits(env.soil.root)) {
+    point.copy(env.soil.root.position).y = 0.57
+  } else if (hits(env.home)) {
     point.set(0, 0.36, 1.75).applyQuaternion(env.home.quaternion).add(env.home.position)
   } else {
     if (!ray.ray.intersectPlane(drag.plane, point)) return
@@ -122,7 +147,11 @@ function dragPet(e) {
   game.move(point)
 }
 function cancel() {
-  if (drag?.active) game.drop({ cancel: true })
+  if (drag?.item) {
+    preview.show(null)
+    game.supplies.release()
+    document.body.dataset.pickup = ''
+  } else if (drag?.active) game.drop({ cancel: true })
   drag = null
 }
 const distance = () => {
@@ -143,7 +172,18 @@ canvas.onpointerdown = (e) => {
   if (pointers.size > 1) return cancel()
   aim(e)
   const hit = hits(pet.root)
-  if (hit && !game.sleeping) {
+  let item = null,
+    nearest = hit?.distance ?? Infinity
+  for (const p of env.pantry) {
+    if (!game.supplies.free(p)) continue
+    const d = hits(p.root)?.distance
+    if (d < nearest) {
+      nearest = d
+      item = p
+    }
+  }
+  if (item) drag = { id: e.pointerId, item, active: false }
+  else if (hit && !game.sleeping) {
     drag = {
       id: e.pointerId,
       plane: new T.Plane().setFromNormalAndCoplanarPoint(camera.getWorldDirection(v()), hit.point),
@@ -162,6 +202,14 @@ canvas.onpointermove = (e) => {
   p.y = e.clientY
   moved += Math.hypot(dx, dy)
   if (drag && drag.id === e.pointerId && moved > 6) {
+    if (drag.item) {
+      if (!drag.active) {
+        if (!game.supplies.free(drag.item)) return cancel()
+        game.supplies.take(drag.item)
+        drag.active = true
+      }
+      return dragFood(e)
+    }
     if (!drag.active) drag.active = game.grab()
     if (drag.active) {
       dragPet(e)
@@ -180,6 +228,12 @@ canvas.onpointercancel = (e) => {
 }
 canvas.onpointerup = (e) => {
   pointers.delete(e.pointerId)
+  if (drag?.item) {
+    if (drag.active) dragFood(e, true)
+    else if (moved <= 6) game.act(drag.item.id, false, drag.item)
+    drag = null
+    return
+  }
   if (drag?.active) {
     dragPet(e)
     drag = null
@@ -192,6 +246,8 @@ canvas.onpointerup = (e) => {
   for (const [thing, id] of [
     [pet.root, 'pet'],
     ...env.pantry.map(({ root, id }) => [root, id]),
+    [env.bowl, 'feed'],
+    [env.soil.root, 'soil'],
     [env.ride.base, 'wheel'],
     [env.home, 'sleep'],
     [person.arm, 'hold'],

@@ -1,65 +1,124 @@
 import { foods } from './food'
+import { v } from './shapes'
 
-// 同一品种的场景、网页和 MR 入口共用一份库存，食盆本身保留在垫子上。
-export function stock(pantry) {
+// 按实物保留位置与计时。菜单只在该品种一件都不剩时禁用。
+export function stock({ pantry, world, home, ride, soil, bowl }) {
   const entries = Object.keys(foods).map((id) => ({
     id,
-    items: pantry.filter((p) => p.id === id).map((p) => p.contents),
+    items: pantry.filter((p) => p.id === id),
     buttons: [...document.querySelectorAll('[data-kind="' + id + '"],#' + id)],
   }))
-  const until = {},
-    labels = {}
-  let held = '',
-    eating = ''
-  function available(id) {
-    return held !== id && eating !== id && !until[id]
+  const labels = {},
+    point = v()
+  let held = null,
+    eating = null,
+    pending = null
+  function free(p) {
+    return p !== held && p !== eating && p !== pending && !p.until
+  }
+  function find(id) {
+    return pantry.find((p) => p.id === id && free(p))
   }
   function release() {
-    held = ''
+    held = null
   }
   function finish() {
-    if (eating) until[eating] = performance.now() + 5000
-    eating = ''
+    if (eating) eating.until = performance.now() + 5000
+    eating = null
+  }
+  function reserve(id, item) {
+    pending = item || find(id)
+    if (held === pending) release()
   }
   function start(id) {
     finish()
-    if (held === id) release()
-    eating = id
+    eating = pending?.id === id ? pending : find(id)
+    pending = null
+  }
+  function place(pos) {
+    if (!held) return false
+    const { x, y, z } = pos
+    const p = held
+    release()
+    const src = world.worldToLocal(p.root.getWorldPosition(point))
+    const margin = p.id === 'feed' ? 0.12 : 0.42
+    if (
+      y < -0.75 ||
+      y > 3.2 ||
+      (x / (4.45 - margin)) ** 2 + ((z - 0.207) / (3.85 - margin)) ** 2 > 1 ||
+      Math.hypot(src.x - x, src.z - z) < 0.29
+    )
+      return false
+    for (const [o, r] of [
+      [home, 1.22],
+      [ride.base, 1.16],
+      [soil.root, 1.04],
+    ]) {
+      if (Math.hypot(o.position.x - x, o.position.z - z) < r + margin) return false
+    }
+    const bowlDistance = Math.hypot(x - bowl.position.x, z - bowl.position.z)
+    if (bowlDistance < 0.5 + margin) {
+      if (p.id !== 'feed' || bowlDistance > 0.5) return false
+      const contents = bowl.getObjectByName('bowl-contents')
+      contents.add(p.root)
+      const r = Math.random() * 0.35,
+        a = Math.random() * 2 * Math.PI
+      p.root.position.set(r * Math.cos(a), 0.58 - r * 0.28, r * Math.sin(a))
+      return true
+    }
+    world.add(p.root)
+    p.root.position.set(x, p.id === 'feed' ? 0.09 : 0, z)
+    if (p.id === 'feed') p.root.rotation.x = Math.PI / 2
+    p.root.visible = true
+    return true
   }
   function update() {
     const now = performance.now()
     for (const { id, items, buttons } of entries) {
-      if (until[id] <= now) delete until[id]
-      const busy = !available(id)
-      const text = until[id]
-        ? Math.ceil((until[id] - now) / 1000) + '秒'
-        : held === id
-          ? '手中'
-          : eating === id
-            ? '进食中'
-            : ''
+      let count = 0,
+        next = Infinity
+      for (const p of items) {
+        if (p.until <= now) p.until = 0
+        p.root.visible = free(p)
+        if (p.root.visible) count++
+        if (p.until) next = Math.min(next, p.until)
+      }
+      if (id === 'feed' && document.body.dataset.seeds !== String(count))
+        document.body.dataset.seeds = count
+      const text = count
+        ? ''
+        : next !== Infinity
+          ? Math.ceil((next - now) / 1000) + '秒'
+          : held?.id === id
+            ? '手中'
+            : '进食中'
       if (labels[id] === text) continue
       labels[id] = text
-      for (const obj of items) obj.visible = !busy
-      for (const button of buttons) {
-        button.disabled = busy
-        button.lastChild.textContent = text || (button.id === 'feed' ? '喂食' : foods[id])
-        button.title = foods[id] + (busy ? ' · ' + text : '')
+      for (const b of buttons) {
+        b.disabled = !count
+        b.lastChild.textContent = text || (b.id === 'feed' ? '喂食' : foods[id])
+        b.title = foods[id] + (text ? ' · ' + text : '')
       }
     }
   }
   return {
-    available,
-    release,
-    start,
-    finish,
     labels,
     update,
-    take(id) {
-      held = id
+    finish,
+    free,
+    start,
+    reserve,
+    release,
+    place,
+    available: (id) => !!find(id),
+    take(item) {
+      held = item
     },
     get held() {
       return held
+    },
+    cancel() {
+      pending = null
     },
   }
 }

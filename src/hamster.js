@@ -67,6 +67,8 @@ export function hamster(parent) {
   fur(head, 0, 0, 0, 0.836, 0.69, 0.698, true)
   const ears = [],
     eyes = [],
+    brows = [],
+    smiles = [],
     closed = [],
     feet = [],
     paws = [],
@@ -99,18 +101,30 @@ export function hamster(parent) {
       [j * 0.455, 0.041, 0.6],
     )
     closed.push(arc)
+    const brow = line(
+      head,
+      coffee,
+      0.027,
+      [j * 0.198, 0.17, 0.697],
+      [j * 0.32, 0.224, 0.655],
+      [j * 0.465, 0.299, 0.549],
+    )
+    brow.name = 'angry-brow'
+    brows.push(brow)
     const flush = blush(head, j * 0.488, -0.098, 0.666, 0.35, 0.164)
     flush.rotation.y = j * 0.3
     flushes.push(flush)
     ball(head, cream, j * 0.107, -0.105, 0.674, 0.153, 0.128, 0.099)
-    line(
-      head,
-      coffee,
-      0.012,
-      [0, -0.104, 0.781],
-      [j * 0.04, -0.153, 0.778],
-      [j * 0.095, -0.151, 0.773],
-      [j * 0.134, -0.119, 0.772],
+    smiles.push(
+      line(
+        head,
+        coffee,
+        0.012,
+        [0, -0.104, 0.781],
+        [j * 0.04, -0.153, 0.778],
+        [j * 0.095, -0.151, 0.773],
+        [j * 0.134, -0.119, 0.772],
+      ),
     )
     for (let n = 0; n < 3; n++) {
       const whisker = line(
@@ -135,6 +149,14 @@ export function hamster(parent) {
     ball(paw, pink, 0, 0, 0, 0.109, 0.115, 0.09)
     for (let n = -1; n <= 1; n++) ball(paw, 0xffb39e, n * 0.054, 0.052, 0.039, 0.043, 0.071, 0.044)
   }
+  const frown = line(
+    head,
+    coffee,
+    0.016,
+    [-0.108, -0.194, 0.767],
+    [0, -0.146, 0.789],
+    [0.108, -0.194, 0.767],
+  )
   const nose = group(head, 0, -0.039, 0.782)
   ball(nose, 0xf37d78, 0, 0, 0, 0.078, 0.052, 0.041)
   ball(nose, 0xffc6b8, -0.014, 0.016, 0.037, 0.021, 0.01, 0.006)
@@ -147,11 +169,16 @@ export function hamster(parent) {
   const bedding = Array.from({ length: 15 }, (_, i) =>
     box(root, i % 2 ? 0xffcf8a : 0xffdfaa, 0, 0, 0, 0.097, 0.054, 0.128, 0.021),
   )
+  const dirtMat = new T.MeshStandardMaterial({ color: 0x864526 }),
+    beddingMat = bedding[0].material
   function pose(
     t,
     {
       gaze = 0,
       dig = 0,
+      angry = 0,
+      catchFly = 0,
+      soil = false,
       low = 0,
       walk = 0,
       wash = 0,
@@ -183,12 +210,13 @@ export function hamster(parent) {
     bedding.forEach((chip, i) => {
       chip.visible = dig > 0.05
       if (!chip.visible) return
+      chip.material = soil ? dirtMat : beddingMat
       const arc = (t * 1.5 + i / 15) % 1,
         side = i % 2 ? 1 : -1
       chip.position.set(
         side * (0.293 + arc * (1.13 + 0.364 * Math.sin(i))),
         0.08 + 0.36 * Math.sin(arc * PI),
-        1.166 - arc * 0.34,
+        (soil ? 0.79 : 1.166) - arc * 0.34,
       )
       chip.scale.setScalar(Math.sin(arc * PI) * dig)
       chip.rotation.set(i + arc * 8, i + arc * 5, i * 0.4)
@@ -219,6 +247,7 @@ export function hamster(parent) {
       tilt + 0.034 * Math.sin(t * 1.9) + 0.112 * joy + 0.32 * sleep,
     )
     nose.position.y = -0.039 + 0.013 * Math.sin(t * 22)
+    frown.visible = !!angry && bite < 0.2
     mouth.visible = bite > 0.1 || joy > 0.3 || yawn > 0.12
     mouth.scale.y = 0.015 + 0.045 * (0.5 + 0.5 * wave) + 0.082 * yawn
     mouth.position.y = -0.166 - 0.062 * yawn
@@ -226,12 +255,18 @@ export function hamster(parent) {
       Math.sin(t * 1.65) > 0.996 || sleep > 0.32 || wash > 0.6 || joy > 0.44 || yawn > 0.62
     for (let i = 0; i < 2; i++) {
       let j = i * 2 - 1
+      brows[i].visible = !!angry && !shut
+      smiles[i].visible = !frown.visible
+      eyes[i].scale.y = 1 - angry * 0.32
+      eyes[i].rotation.z = j * angry * 0.29
+      flushes[i].material.opacity = 0.63 + 0.31 * angry
       eyes[i].visible = !shut
       closed[i].visible = shut
       ears[i].rotation.z =
         j *
         (-0.38 -
-          0.42 * sleep +
+          0.42 * sleep -
+          0.52 * angry +
           0.085 * Math.sin(t * 4 + i) +
           0.22 * Math.max(0, Math.sin(t * 2.7 + i * 3)) ** 18)
       const swell = pouch * (cheek === j ? 1 : 0.24)
@@ -268,9 +303,12 @@ export function hamster(parent) {
         0.196 * bite +
         0.27 * stretch +
         0.09 * feel * Math.sin(t * 8 + j) +
-        0.09 * jump
+        0.09 * jump +
+        0.9 * catchFly
       paw.position.set(
-        tuck * 0.114 + j * (0.266 + 0.13 * stretch - 0.132 * bite + 0.049 * wash + 0.057 * low),
+        tuck * 0.114 +
+          j *
+            (0.266 + 0.13 * stretch - 0.132 * bite + 0.049 * wash + 0.057 * low - 0.14 * catchFly),
         py + 0.11 * Math.max(0, -j * Math.cos(stride)) * walk,
         0.635 +
           0.088 * low +

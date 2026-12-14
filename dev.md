@@ -38,7 +38,9 @@ npm.cmd run build
 | 自主活动次序、掌心小动作 | [habits.js](src/habits.js) | `npm.cmd run test:life` |
 | 路线、起跳、落地、等手、回程 | [journey.js](src/journey.js) | `node tests/journey.mjs`，再测 MR |
 | 中文按钮、快捷键、提示音、移动布局 | [ui.js](src/ui.js)、[style.css](src/style.css)、[index.html](index.html) | 网页工具栏和 MR 菜单的动作顺序 |
-| 食物与补给 | [stock.js](src/stock.js)、[xr-food.js](src/xr-food.js) | 场景模型、网页按钮、MR 菜单共享倒计时 |
+| 食物与补给 | [stock.js](src/stock.js)、[xr-food.js](src/xr-food.js) | 按每个实物单独记录拿取、进食和补给，网页与 MR 共用状态 |
+| 刨土与扑蝶 | [garden.js](src/garden.js)、[behavior.js](src/behavior.js) | 土面凹陷、颗粒、花朵落点与低飞路径 |
+| 心情与体力 | [mood.js](src/mood.js)、[hamster.js](src/hamster.js) | 重复抓取会降低耐心，休息恢复精力，生气时显示眉毛与下弯的嘴 |
 | 进出睡屋 | [nest.js](src/nest.js)、[room.js](src/room.js) | 房屋局部坐标、拱门入口、棉垫位置与抓放范围 |
 | 放置、双手输入、菜单、退出恢复 | [xr.js](src/xr.js) 的 `initXR()` | `npm.cmd run test:xr` |
 | 手模型、射线、捏合、掌心邀请 | [xr-hand.js](src/xr-hand.js)、[xr-pointer.js](src/xr-pointer.js)、[xr-pinch.js](src/xr-pinch.js)、[xr-palm.js](src/xr-palm.js) | `test:hands` 和 `test:palm` |
@@ -105,7 +107,7 @@ console.table({ ...document.body.dataset })
 | 前后左右移动 | 按住键盘**左侧 Shift** 再按 W、S、A、D。单按 WASD 默认驱动左摇杆 |
 | 蹲下、起身 | 左 Shift 配合 ↓ 或 ↑，单次约 5 厘米 |
 | 右手掌心朝上 | 放置后将 Hand [R] 的 Rot Z 设置为 3.14，Pose 选 default，保持 Pinch 为 0 |
-| 模拟手捏取食物 | 将空闲手的指尖移近食物，看到金圈后保持捏合，移到栗子嘴边再松开。食物消耗后独立计时 5 秒，提前松手则立即归位 |
+| 模拟手捏取食物 | 将空闲手的指尖移近食物，看到金圈后保持捏合，送到栗子嘴边喂食，或在垫子上松开以移动食物。每份食物消耗后独立计时 5 秒，在垫外松手则立即归位 |
 | 直接调整位置 | 点击眼镜图标打开 Headset position |
 
 此前用脚本设置头显位置可以移动，但手动单按 W 没有效果。两条输入路径要分开测。[IWER 操作说明](https://iwsdk.dev/guides/02-testing-experience.html#iwer-controls)可用于核对按键。
@@ -131,6 +133,8 @@ console.table({ ...document.body.dataset })
 | `npm.cmd test` | 构建、射线与手势逻辑、桌面、触屏、MR 手柄、双手、移动和掌心邀请 |
 | `npm.cmd run test:life` | 另跑路线与生活习性。覆盖多帧率、取消、掌心动作、两种进食和自主睡醒。**这组不在默认测试内** |
 | `npm.cmd run test:xr` | 集中跑模拟头显相关用例 |
+| `npm.cmd run test:garden` | 检查食物搬动、窝内进食、刨土、跑轮选择、情绪、访花与扑蝶 |
+| `node tests/bites.mjs` | 比较三种进食声的峰值、均方根和高频变化，输出 9 秒试听 |
 | `npm.cmd run test:nest` | 检查网页拖放、菜单空间定位、抓放和进出睡屋 |
 | `npm.cmd run test:care` | 检查两手协作、四种食物的 5 秒补给、掌心睡醒、声音与静音 |
 | `npm.cmd run test:hands` | 双手画面、仅靠关节捏合、近触、断开与恢复 |

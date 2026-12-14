@@ -1,3 +1,4 @@
+import { garden, soilBath } from './garden'
 import { portion } from './food'
 import * as T from 'three'
 import {
@@ -146,6 +147,7 @@ function cottage(p) {
 export const track = { x: 1.02, z: -3.18 }
 function wheel(p) {
   const base = group(p, track.x, 0, track.z)
+  base.name = 'running-wheel'
   base.rotation.y = -0.07
   const mint = 0x73c7ae,
     honey = 0xf1aa57
@@ -232,22 +234,20 @@ export function room(world) {
   const home = cottage(world),
     ride = wheel(world),
     bowl = treats(world)
+  bowl.name = 'pickup-feed'
   const pantry = []
   function pickup(root, id, y = 0) {
-    root.name = 'pickup-' + id
+    root.name = id === 'feed' ? 'seed-' + pantry.length : 'pickup-' + id
     const center = group(root, 0, y, 0)
-    pantry.push({
-      root,
-      id,
-      center,
-      contents: root === bowl ? root.getObjectByName('bowl-contents') : root,
-    })
+    pantry.push({ root, id, center, until: 0 })
   }
-  pickup(bowl, 'feed', 0.5)
+  const seeds = bowl.getObjectByName('bowl-contents')
+  for (const pip of seeds.children) pickup(pip, 'feed')
+  group(bowl, 0, 0.5, 0)
   for (const [id, x, z, size] of [
     ['carrot', 3.32, 1.27, 1.94],
     ['cabbage', 2.49, 2.48, 1.85],
-    ['water', -3.24, 1.94, 2.12],
+    ['water', -3.49, 1.34, 2.12],
   ]) {
     const spot = group(world, x, 0, z)
     shadow(spot, 0, 0.014, 0, 1.49, 1.19)
@@ -261,15 +261,14 @@ export function room(world) {
   for (const [x, z] of [
     [1.352, 1.45],
     [1.16, 1.712],
-    [-1.623, 1.18],
-    [-2.153, 1.649],
+    [-0.82, 1.61],
+    [-0.51, 2.04],
     [2.946, 0.267],
     [-1.29, -1.912],
   ]) {
     const loose = seed(world, x, 0.09, z, 0.93)
     loose.rotation.set(PI / 2, 0, Math.random() * 6)
     pickup(loose, 'feed')
-    shadow(fixed, x, 0.015, z, 0.38, 0.337)
   }
   for (let i = 0; i < 60; i++) {
     let x = 2.2 + Math.random() * 3.7,
@@ -288,7 +287,9 @@ export function room(world) {
     chip.rotation.set(Math.random() * 0.857, Math.random() * 6, 0)
   }
   // 不跨睡屋合批，保持内部和可点击外墙的父级关系。
-  batch(bowl.getObjectByName('bowl-contents'))
+
   batch(fixed)
-  return { floor, rug, ride, home, bowl, fixed, pantry }
+  const soil = soilBath(world, batch),
+    flowers = garden(world, batch)
+  return { soil, flowers, world, floor, rug, ride, home, bowl, fixed, pantry }
 }

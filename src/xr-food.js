@@ -5,7 +5,8 @@ import * as T from 'three'
 // 取物按两指的中点定位。手指真正松开前不重复取物，单手丢失也不影响托举手。
 export function feeding(scene, env, pet, game, message) {
   const center = v(),
-    mouth = v()
+    mouth = v(),
+    lastPin = v()
   const hands = [0, 1].map(() => {
     const root = group(scene)
     const item = serving(root)
@@ -68,19 +69,20 @@ export function feeding(scene, env, pet, game, message) {
         clear()
         g.hover = null
       } else if (!g.pinch.down) {
+        const placed = game.supplies.place(env.world.worldToLocal(lastPin.clone()))
         clear()
-        message('已放回食物', 700)
-      }
+        message(placed ? '放在这里啦' : '已放回食物', 700)
+      } else lastPin.copy(pin)
       return true
     }
     if (owner || !tracked || !allowed) return false
     let closest = null,
       distance = Infinity
     for (const p of env.pantry) {
-      if (!game.supplies.available(p.id)) continue
+      if (!game.supplies.free(p)) continue
       p.center.getWorldPosition(center)
       const d = pin.distanceTo(center)
-      if (d < distance && d < (p.root === env.bowl ? 0.053 : 0.043)) {
+      if (d < distance && d < (p.id === 'feed' ? 0.053 : 0.043)) {
         closest = p
         distance = d
       }
@@ -93,11 +95,12 @@ export function feeding(scene, env, pet, game, message) {
     if (pressed) {
       owner = input
       kind = closest.id
-      game.supplies.take(kind)
+      lastPin.copy(pin)
+      game.supplies.take(closest)
       g.missing = null
       g.hover = null
       document.body.dataset.pickup = kind
-      message('捏住' + foods[kind] + '，送到嘴边', 2400)
+      message('捏住' + foods[kind] + '，放到垫子上或送到嘴边', 2400)
       root.position.copy(pin)
       item.show(kind)
       halo.visible = false

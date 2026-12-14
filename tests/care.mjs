@@ -21,6 +21,21 @@ try {
     })
     window.timers = {}
     window.addEventListener('DOMContentLoaded', () => {
+      new MutationObserver((records) => {
+        if (
+          records.some((r) => r.attributeName === 'data-food' && r.oldValue === 'feed') &&
+          document.body.dataset.phase === 'palm'
+        ) {
+          timers.feed = { start: performance.now() }
+        }
+        const seed = timers.feed
+        if (seed && !seed.elapsed && document.body.dataset.seeds === '20')
+          seed.elapsed = performance.now() - seed.start
+      }).observe(document.body, {
+        attributes: true,
+        attributeOldValue: true,
+        attributeFilter: ['data-food', 'data-seeds'],
+      })
       const buttons = document.querySelectorAll('#choices [data-kind]')
       new MutationObserver(() => {
         for (const b of buttons) {
@@ -180,7 +195,7 @@ try {
   await pause(1200)
   for (const id of ['feed', 'carrot', 'cabbage', 'water']) {
     await page.evaluate((id) => delete timers[id], id)
-    const source = await position('pickup-' + id)
+    let source = await position('pickup-' + id)
     const grab = async () => {
       await move(source)
       await pause(290)
@@ -191,11 +206,50 @@ try {
     }
     await grab()
     if (id === 'feed') {
+      assert.equal(await page.getAttribute('body', 'data-seeds'), '19')
       await pose('open')
       await wait('pickup', '')
       assert.equal(await page.getAttribute('body', 'data-food'), '')
       await pause(420)
+      await wait('seeds', '20')
       await grab()
+      const name = await page.evaluate(
+        () => scene.getObjectByName('bowl-contents').children.find((o) => !o.visible).name,
+      )
+      const dest = await page.evaluate(() => {
+        const pot = scene.getObjectByName('pickup-feed')
+        return pot.parent.localToWorld(pot.position.clone().set(0.48, 0.33, 2.63)).toArray()
+      })
+      await move(dest)
+      await pause(360)
+      await pose('open')
+      await wait('pickup', '')
+      await wait('seeds', '20')
+      source = await position(name)
+      assert(Math.hypot(source[0] - dest[0], source[2] - dest[2]) < 0.022, '瓜子没有放到指定位置')
+      await grab()
+      assert.equal(await page.evaluate((name) => scene.getObjectByName(name).visible, name), false)
+      assert.equal(await page.getAttribute('body', 'data-seeds'), '19')
+      console.log('食盆仅少一颗，松手移位后能再次捏取同一颗')
+    } else {
+      const dest = await page.evaluate((id) => {
+        const obj = scene.getObjectByName('pickup-' + id)
+        const local = {
+          carrot: [0.05, 0.32, 1.44],
+          cabbage: [-0.8, 0.5, -1.15],
+          water: [1.86, 0.5, -0.78],
+        }
+        return obj.parent.localToWorld(obj.position.clone().fromArray(local[id])).toArray()
+      }, id)
+      await move(dest)
+      await pause(360)
+      await pose('open')
+      await wait('pickup', '')
+      await pause(260)
+      source = await position('pickup-' + id)
+      assert(Math.hypot(source[0] - dest[0], source[2] - dest[2]) < 0.022, id + ' 没有放到指定位置')
+      await grab()
+      console.log('移动后重新捏取', id)
     }
     await move([0.075, -0.023, -0.41])
     await pause(350)
@@ -213,13 +267,16 @@ try {
     const inspect = () =>
       page.evaluate(
         (id) => ({
-          visible: scene.getObjectByName(id === 'feed' ? 'bowl-contents' : 'pickup-' + id).visible,
+          visible:
+            id === 'feed'
+              ? document.body.dataset.seeds === '20'
+              : scene.getObjectByName('pickup-' + id).visible,
           disabled: document.querySelector('#choices [data-kind=' + id + ']').disabled,
         }),
         id,
       )
     await pause(4200)
-    assert.deepEqual(await inspect(), { visible: false, disabled: true })
+    assert.deepEqual(await inspect(), { visible: false, disabled: id !== 'feed' })
     await page.waitForFunction((id) => window.timers[id]?.elapsed, id, { timeout: 2500 })
     const elapsed = await page.evaluate((id) => window.timers[id].elapsed, id)
     assert.deepEqual(await inspect(), { visible: true, disabled: false })
