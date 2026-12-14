@@ -1,0 +1,33 @@
+{
+  "name": "hamster",
+  "version": "1.0.0",
+  "description": "栗子的小屋 · Three.js 与 WebXR 互动仓鼠",
+  "scripts": {
+    "test": "npm run build && node tests/pointer.mjs && node tests/web.mjs && node tests/touch.mjs && node tests/hands.mjs && node tests/movement.mjs && node tests/palm.mjs",
+    "dev": "vite",
+    "build": "vite build",
+    "preview": "vite preview",
+    "deploy": "npm run build && wrangler pages deploy dist --branch main",
+    "test:xr": "npm run build && node tests/pointer.mjs && node tests/web.mjs --xr && node tests/hands.mjs && node tests/movement.mjs && node tests/palm.mjs",
+    "test:palm": "npm run build && node tests/palm.mjs",
+    "test:movement": "npm run build && node tests/movement.mjs",
+    "test:life": "npm run build && node tests/journey.mjs && node tests/life.mjs",
+    "test:hands": "npm run build && node tests/hands.mjs",
+    "test:bridge": "node tests/bridge.mjs"
+  },
+  "type": "module",
+  "dependencies": {
+    "three": "^0.187.0"
+  },
+  "devDependencies": {
+    "@iwer/extension-bridge": "^2.9.2",
+    "@modelcontextprotocol/sdk": "^1.32.2",
+    "@types/webxr": "^0.5.24",
+    "iwer": "^2.9.2",
+    "playwright-core": "^1.66.0",
+    "prettier": "^3.10.2",
+    "vite": "^8.4.2",
+    "wrangler": "^4.173.1"
+  },
+  "private": true
+}
