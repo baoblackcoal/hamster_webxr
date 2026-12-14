@@ -1,4 +1,6 @@
-import { MathUtils } from 'three'
+import { nest } from './nest'
+import { Vector3, MathUtils } from 'three'
+import { stock } from './stock'
 import { journey } from './journey'
 import { routine, palmActivity } from './habits'
 import { track } from './room'
@@ -21,9 +23,16 @@ const intervals = {
   pet: 3.8,
   wheel: 10,
   hold: Infinity,
+  carry: Infinity,
+  return: 1.38,
   sleep: Infinity,
 }
-export function behavior(pet, person, ride) {
+export function behavior(pet, person, env) {
+  const { ride, home } = env
+  const den = nest(home),
+    carried = new Vector3(),
+    released = new Vector3()
+  let supplies
   let attention = 0,
     lookX = 0,
     lookY = 0
@@ -63,13 +72,15 @@ export function behavior(pet, person, ride) {
     care = '',
     careAt = 0
   function prepareFood(kind) {
+    supplies.start(kind)
     meal = kind
     stash = kind === 'feed' && (mode === 'forage' || meals % 3 !== 1)
     if (stash && !stored) cheek = meals % 2 === 0 ? 1 : -1
     startPouch = stored
     if (kind === 'feed') meals++
   }
-  function enter(id, natural = false) {
+  function enter(id, natural = false, start = null) {
+    supplies?.finish()
     care = ''
     cuddle = -10
     direct = id === 'feed' && nextDirect
@@ -80,6 +91,7 @@ export function behavior(pet, person, ride) {
     queue = ''
     ending = false
     auto = natural
+    if (id === 'sleep') den.begin(start)
     if (id === 'idle') wait = natural ? 1.2 + Math.random() * 1.6 : 5.6
     if (id === 'roam') {
       roamX = -0.64 - Math.random() * 1.6
@@ -99,13 +111,17 @@ export function behavior(pet, person, ride) {
   function finish(next) {
     queue = next
     if (ending) return
+    if (mode === 'sleep') den.wake()
     release = elapsed
     ending = true
   }
   function act(id, byHand = false) {
+    if (mode === 'carry') return
     const kind = foods[id] ? id : null
+    if (kind && !supplies.available(kind) && !(byHand && supplies.held === kind)) return
     if (mode === 'hold' && !ending && (kind || id === 'sleep' || id === 'pet')) {
       if (!settled) return
+      supplies.finish()
       careAt = clock
       cuddle = -10
       if (kind) {
@@ -147,15 +163,18 @@ export function behavior(pet, person, ride) {
       fade =
         mode === 'wheel'
           ? 1.55
-          : mode === 'hold'
-            ? Infinity
-            : ['forage', 'cache', 'roam'].includes(mode) || (auto && mode === 'sleep')
-              ? 1.28
-              : 0.85
+          : mode === 'sleep'
+            ? 2.36
+            : mode === 'hold'
+              ? Infinity
+              : ['forage', 'cache', 'roam'].includes(mode)
+                ? 1.28
+                : 0.85
     if (!ending && Number.isFinite(max) && u > max - fade && mode !== 'idle') finish('')
-    if (mode === 'idle' && u > max) {
+    if (mode === 'idle' && u > max && !supplies.held) {
       if (!schedule.length) schedule = routine()
       let next = schedule.shift()
+      if (next === 'forage' && !supplies.available('feed')) next = 'sniff'
       if (next === 'cache' && !stored) next = 'sniff'
       enter(next, true)
       return update(0, isXR, mobile)
@@ -224,7 +243,7 @@ export function behavior(pet, person, ride) {
       pose.gaze = -0.28 * pose.stretch
       icon = ''
     }
-    if (mode === 'cache' || mode === 'forage' || (auto && mode === 'sleep')) {
+    if (mode === 'cache' || mode === 'forage') {
       const go = phase(0, 1.46)
       const bowl = mode === 'forage'
       x = (bowl ? 0.79 : 1.97) * go
@@ -266,6 +285,7 @@ export function behavior(pet, person, ride) {
       pose.sniff = 0.158 * turn
     }
     function eat(chew, weight) {
+      if (chew >= 2.84) supplies.finish()
       const water = meal === 'water'
       pose.kind = meal
       pose.bite = weight * smooth(chew, -0.34, 0.08) * (1 - smooth(chew, 2.45, 2.84))
@@ -365,14 +385,28 @@ export function behavior(pet, person, ride) {
         }
       }
     }
+    if (mode === 'carry' || mode === 'return') {
+      const moving = mode === 'return'
+      const p = moving ? smooth(a, 0.32, 1.36) : 0
+      x = carried.x * (1 - p)
+      z = carried.z * (1 - p)
+      pose.lift = carried.y * (moving ? 1 - smooth(a, 0, 0.32) : 1)
+      pose.walk = Math.sin(Math.PI * p)
+      pose.low = moving ? pose.walk * 0.68 : 0.16
+      pose.feel = moving ? 0 : 0.56
+      if (moving && p < 0.92) angle = Math.atan2(-carried.x, -carried.z)
+      icon = ''
+      stage = moving ? 'return' : den.inside(carried) ? 'door' : 'grab'
+      msg = moving ? '跑回垫子' : stage === 'door' ? '松手让栗子进窝' : '移到小屋门口，松手进窝'
+    }
     if (mode === 'sleep') {
-      pose.yawn = auto ? 0 : phase(0, 0.38) * (1 - s(0.48, 1.05))
-      let k = auto ? phase(1.65, 3.01) : phase(0, 1.26)
-      pose.sleep = k
-      pose.low = (pose.low || 0) + k * 0.61
-      angle -= 0.59 * k
-      icon = 'Zzz'
-      msg = auto ? '靠在窝边，打个小盹' : '栗子睡着了，轻点唤醒'
+      const bed = den.update(a, ending ? a - release : null, pose)
+      x = bed.position.x
+      z = bed.position.z
+      angle = bed.angle
+      icon = bed.rest > 0.56 ? 'Zzz' : ''
+      msg = bed.caption
+      stage = ending ? 'leaving' : bed.rest > 0.6 ? 'nest' : 'entering'
     }
     if (mode === 'wheel') {
       let f = phase(0, 1.56)
@@ -390,6 +424,8 @@ export function behavior(pet, person, ride) {
       msg = auto ? '' : '哒哒哒，跑起来啦'
       icon = ''
     }
+    if (mode === 'hold' && ending) supplies.finish()
+    supplies.update()
     soundtrack(pose)
     pose.pouch = stored
     pose.cheek = cheek
@@ -412,7 +448,7 @@ export function behavior(pet, person, ride) {
       dt * 9,
     )
     pet.pose(t, pose)
-    pet.ground.visible = !trip?.onHand
+    pet.ground.visible = !trip?.onHand && mode !== 'sleep' && mode !== 'carry'
     if (!isXR)
       person.pose(
         t,
@@ -436,6 +472,7 @@ export function behavior(pet, person, ride) {
       reach,
       lift: pose.lift || 0,
       snack: snack && meal,
+      stock: supplies.labels,
       sleeping: pose.sleep > 0.6,
       care,
       onHand: trip?.onHand,
@@ -448,6 +485,33 @@ export function behavior(pet, person, ride) {
   }
   return {
     act,
+    grab() {
+      if (mode === 'carry' || mode === 'sleep' || (mode === 'hold' && !settled)) return false
+      carried.copy(pet.pivot.position).add(pet.root.position)
+      released.copy(carried)
+      enter('carry')
+      return true
+    },
+    move(point) {
+      if (mode !== 'carry') return
+      carried.copy(point)
+      carried.y = Math.max(0, point.y)
+    },
+    drop({ cancel = false, tap = false } = {}) {
+      if (mode !== 'carry') return
+      if (!cancel && den.inside(carried)) {
+        enter('sleep', false, carried)
+        play('sleep')
+      } else if (!cancel && tap && released.length() < 0.4 && carried.distanceTo(released) < 0.63)
+        enter('hold')
+      else enter('return')
+    },
+    initStock() {
+      supplies = stock(env.pantry)
+    },
+    get supplies() {
+      return supplies
+    },
     interest,
     update,
     hand(point) {

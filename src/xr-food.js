@@ -28,11 +28,10 @@ export function feeding(scene, env, pet, game, message) {
     return { root, item, halo }
   })
   let owner = null,
-    kind = '',
-    source = null
+    kind = ''
   function clear() {
-    if (source) source.visible = true
-    owner = source = null
+    if (owner) game.supplies.release()
+    owner = null
     kind = ''
     for (const h of hands) h.root.visible = false
     document.body.dataset.pickup = ''
@@ -78,6 +77,7 @@ export function feeding(scene, env, pet, game, message) {
     let closest = null,
       distance = Infinity
     for (const p of env.pantry) {
+      if (!game.supplies.available(p.id)) continue
       p.center.getWorldPosition(center)
       const d = pin.distanceTo(center)
       if (d < distance && d < (p.root === env.bowl ? 0.053 : 0.043)) {
@@ -93,10 +93,7 @@ export function feeding(scene, env, pet, game, message) {
     if (pressed) {
       owner = input
       kind = closest.id
-      if (closest.root !== env.bowl) {
-        source = closest.root
-        source.visible = false
-      }
+      game.supplies.take(kind)
       g.missing = null
       g.hover = null
       document.body.dataset.pickup = kind

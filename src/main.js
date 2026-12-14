@@ -36,7 +36,7 @@ scene.add(rim, rim.target)
 const env = room(world),
   person = keeper(world),
   pet = hamster(world)
-const game = behavior(pet, person, env.ride)
+const game = behavior(pet, person, env)
 let yaw = 0,
   pitch = 0.181,
   zoom = 1,
@@ -48,6 +48,7 @@ function reset() {
   zoom = 1
 }
 controls(game.act, reset)
+game.initStock()
 function resize() {
   if (renderer.xr.isPresenting) return
   aspect = innerWidth / innerHeight
@@ -59,18 +60,21 @@ function resize() {
 }
 resize()
 window.addEventListener('resize', resize)
-let widen = 0
+let widen = 0,
+  bedside = 0
 function view() {
   const height = 5.41 * Math.max(1, Math.pow(1.49 / aspect, 0.59))
   const dist = ((1 + 0.38 * widen) * height) / (2 * Math.tan((27 * Math.PI) / 360)) / zoom
   const target = v(0, 1.216 - 1.22 * widen + (height - 5.4) * 0.122, 0)
+  target.x = env.home.position.x * bedside * 0.82
+  target.z = -0.92 * bedside
   camera.position
     .set(
       Math.sin(yaw) * Math.cos(pitch + 0.064 * widen),
       Math.sin(pitch + 0.064 * widen),
       Math.cos(yaw) * Math.cos(pitch + 0.064 * widen),
     )
-    .multiplyScalar(dist)
+    .multiplyScalar(dist * (1 - 0.2 * bedside))
     .add(target)
   camera.lookAt(target)
   camera.updateMatrixWorld()
@@ -91,7 +95,36 @@ function view() {
 }
 const ray = new T.Raycaster(),
   pointers = new Map()
-let moved = 0
+let moved = 0,
+  drag = null
+function aim(e) {
+  ray.setFromCamera(
+    { x: (e.clientX / innerWidth) * 2 - 1, y: 1 - (e.clientY / innerHeight) * 2 },
+    camera,
+  )
+}
+function hits(object) {
+  return ray.intersectObject(object).find(({ object }) => {
+    for (let n = object; n; n = n.parent) if (!n.visible) return false
+    return !object.material.transparent
+  })
+}
+function dragPet(e) {
+  aim(e)
+  const point = v()
+  if (hits(env.home)) {
+    point.set(0, 0.36, 1.75).applyQuaternion(env.home.quaternion).add(env.home.position)
+  } else {
+    if (!ray.ray.intersectPlane(drag.plane, point)) return
+    point.add(drag.offset)
+    point.y = Math.max(point.y, 0.36)
+  }
+  game.move(point)
+}
+function cancel() {
+  if (drag?.active) game.drop({ cancel: true })
+  drag = null
+}
 const distance = () => {
   const [a, b] = [...pointers.values()]
   return Math.hypot(a.x - b.x, a.y - b.y)
@@ -107,6 +140,17 @@ canvas.onpointerdown = (e) => {
   canvas.setPointerCapture(e.pointerId)
   pointers.set(e.pointerId, { x: e.clientX, y: e.clientY })
   moved = pointers.size > 1 ? 9 : 0
+  if (pointers.size > 1) return cancel()
+  aim(e)
+  const hit = hits(pet.root)
+  if (hit && !game.sleeping) {
+    drag = {
+      id: e.pointerId,
+      plane: new T.Plane().setFromNormalAndCoplanarPoint(camera.getWorldDirection(v()), hit.point),
+      offset: pet.root.getWorldPosition(v()).sub(hit.point),
+      active: false,
+    }
+  }
 }
 canvas.onpointermove = (e) => {
   let p = pointers.get(e.pointerId)
@@ -117,20 +161,34 @@ canvas.onpointermove = (e) => {
   p.x = e.clientX
   p.y = e.clientY
   moved += Math.hypot(dx, dy)
+  if (drag && drag.id === e.pointerId && moved > 6) {
+    if (!drag.active) drag.active = game.grab()
+    if (drag.active) {
+      dragPet(e)
+      return
+    }
+  }
   if (old) scale(distance() / old)
   else if (moved > 5) {
     yaw = T.MathUtils.clamp(yaw - dx * 0.004, -0.57, 0.57)
     pitch = T.MathUtils.clamp(pitch + dy * 0.004, 0.055, 0.617)
   }
 }
-canvas.onpointercancel = (e) => pointers.delete(e.pointerId)
+canvas.onpointercancel = (e) => {
+  pointers.delete(e.pointerId)
+  cancel()
+}
 canvas.onpointerup = (e) => {
   pointers.delete(e.pointerId)
+  if (drag?.active) {
+    dragPet(e)
+    drag = null
+    game.drop()
+    return
+  }
+  drag = null
   if (moved > 6) return
-  ray.setFromCamera(
-    { x: (e.clientX / innerWidth) * 2 - 1, y: 1 - (e.clientY / innerHeight) * 2 },
-    camera,
-  )
+  aim(e)
   for (const [thing, id] of [
     [pet.root, 'pet'],
     ...env.pantry.map(({ root, id }) => [root, id]),
@@ -138,12 +196,7 @@ canvas.onpointerup = (e) => {
     [env.home, 'sleep'],
     [person.arm, 'hold'],
   ]) {
-    if (
-      ray.intersectObject(thing).some(({ object }) => {
-        for (let node = object; node; node = node.parent) if (!node.visible) return false
-        return !object.material.transparent
-      })
-    ) {
+    if (hits(thing)) {
       game.act(id)
       return
     }
@@ -158,6 +211,12 @@ renderer.setAnimationLoop((now, frame) => {
   const state = game.update(dt, !!frame, mobile && !frame)
   const wide = state.mode === 'hold' && (!state.onHand || state.lift < 0.94)
   widen = T.MathUtils.damp(widen, wide ? 1 : 0, 4.5, dt)
+  bedside = T.MathUtils.damp(
+    bedside,
+    !frame && state.mode === 'sleep' && state.stage !== 'leaving' ? 1 : 0,
+    2.3,
+    dt,
+  )
   if (frame) xr.update(frame, state)
   else view()
   renderer.render(scene, camera)

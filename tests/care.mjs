@@ -19,6 +19,24 @@ try {
     __THREE_DEVTOOLS__.addEventListener('observe', ({ detail: o }) => {
       if (o.isScene) window.scene = o
     })
+    window.timers = {}
+    window.addEventListener('DOMContentLoaded', () => {
+      const buttons = document.querySelectorAll('#choices [data-kind]')
+      new MutationObserver(() => {
+        for (const b of buttons) {
+          const key = b.dataset.kind
+          const prev = timers[key]
+          if (b.textContent.includes('5秒') && (!prev || prev.elapsed))
+            timers[key] = { start: performance.now() }
+          if (!b.disabled && prev && !prev.elapsed) prev.elapsed = performance.now() - prev.start
+        }
+      }).observe(document.getElementById('choices'), {
+        subtree: true,
+        childList: true,
+        attributes: true,
+        characterData: true,
+      })
+    })
     // 在 Web Audio 输出端旁接分析器，检测实际产生的音频波形。
     window.meters = []
     const connect = AudioNode.prototype.connect
@@ -136,6 +154,7 @@ try {
   assert.equal(await page.getAttribute('#music', 'aria-pressed'), 'false')
   await aim('music')
   assert.equal(await page.getAttribute('#music', 'aria-pressed'), 'true')
+  await page.waitForFunction(() => !document.getElementById('feed').disabled)
   const pip = await position('pickup-feed')
   await move(pip)
   await pause(260)
@@ -160,6 +179,7 @@ try {
   await wait('sleeping', '')
   await pause(1200)
   for (const id of ['feed', 'carrot', 'cabbage', 'water']) {
+    await page.evaluate((id) => delete timers[id], id)
     const source = await position('pickup-' + id)
     const grab = async () => {
       await move(source)
@@ -189,7 +209,22 @@ try {
     await snap('xr-' + id)
     assert.equal(await page.getAttribute('body', 'data-phase'), 'palm')
     await wait('food', '')
-    console.log('IWER 左手托住，右手取食并喂到嘴边', id)
+    await page.waitForFunction((id) => window.timers[id]?.start, id, { timeout: 2000 })
+    const inspect = () =>
+      page.evaluate(
+        (id) => ({
+          visible: scene.getObjectByName(id === 'feed' ? 'bowl-contents' : 'pickup-' + id).visible,
+          disabled: document.querySelector('#choices [data-kind=' + id + ']').disabled,
+        }),
+        id,
+      )
+    await pause(4200)
+    assert.deepEqual(await inspect(), { visible: false, disabled: true })
+    await page.waitForFunction((id) => window.timers[id]?.elapsed, id, { timeout: 2500 })
+    const elapsed = await page.evaluate((id) => window.timers[id].elapsed, id)
+    assert.deepEqual(await inspect(), { visible: true, disabled: false })
+    console.log('IWER 双手喂食，吃完至补充间隔（毫秒）', id, elapsed)
+    assert(elapsed >= 4880 && elapsed < 5500)
   }
   await pose('pinch', left)
   await wait('action', 'idle')

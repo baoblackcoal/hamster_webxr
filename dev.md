@@ -38,6 +38,8 @@ npm.cmd run build
 | 自主活动次序、掌心小动作 | [habits.js](src/habits.js) | `npm.cmd run test:life` |
 | 路线、起跳、落地、等手、回程 | [journey.js](src/journey.js) | `node tests/journey.mjs`，再测 MR |
 | 中文按钮、快捷键、提示音、移动布局 | [ui.js](src/ui.js)、[style.css](src/style.css)、[index.html](index.html) | 网页工具栏和 MR 菜单的动作顺序 |
+| 食物与补给 | [stock.js](src/stock.js)、[xr-food.js](src/xr-food.js) | 场景模型、网页按钮、MR 菜单共享倒计时 |
+| 进出睡屋 | [nest.js](src/nest.js)、[room.js](src/room.js) | 房屋局部坐标、拱门入口、棉垫位置与抓放范围 |
 | 放置、双手输入、菜单、退出恢复 | [xr.js](src/xr.js) 的 `initXR()` | `npm.cmd run test:xr` |
 | 手模型、射线、捏合、掌心邀请 | [xr-hand.js](src/xr-hand.js)、[xr-pointer.js](src/xr-pointer.js)、[xr-pinch.js](src/xr-pinch.js)、[xr-palm.js](src/xr-palm.js) | `test:hands` 和 `test:palm` |
 
@@ -103,7 +105,7 @@ console.table({ ...document.body.dataset })
 | 前后左右移动 | 按住键盘**左侧 Shift** 再按 W、S、A、D。单按 WASD 默认驱动左摇杆 |
 | 蹲下、起身 | 左 Shift 配合 ↓ 或 ↑，单次约 5 厘米 |
 | 右手掌心朝上 | 放置后将 Hand [R] 的 Rot Z 设置为 3.14，Pose 选 default，保持 Pinch 为 0 |
-| 模拟手捏取食物 | 将空闲手的指尖移近食物，看到金圈后保持捏合，移到栗子嘴边再松开。也可以直接点选左上角菜单 |
+| 模拟手捏取食物 | 将空闲手的指尖移近食物，看到金圈后保持捏合，移到栗子嘴边再松开。食物消耗后独立计时 5 秒，提前松手则立即归位 |
 | 直接调整位置 | 点击眼镜图标打开 Headset position |
 
 此前用脚本设置头显位置可以移动，但手动单按 W 没有效果。两条输入路径要分开测。[IWER 操作说明](https://iwsdk.dev/guides/02-testing-experience.html#iwer-controls)可用于核对按键。
@@ -116,7 +118,7 @@ console.table({ ...document.body.dataset })
 | 捏合没反应或连点 | 旧版只监听 `select`，指尖距离从 109 毫米缩到 2 毫米仍可能无事件。当前合并关节、按键和原生事件。指尖相距不超过 21 毫米触发，张开到至少 34 毫米且按键释放后重新允许触发。关节短暂丢失不能当作松手 |
 | 摊手没有绿环 | 先唤醒栗子并停止移动。检查左右手法向符号、至少三根非拇指伸展、拇指与食指间距大于 37 毫米。稳定约 520 毫秒，掌心偏移超过 43 毫米会重新计时。保持摊手不会重复触发，翻下再摊开可重新邀请 |
 | 绿环已满，仍停在地上 | 查看 `data-phase`。若是 `floor`，把手移到垫子前方并降低到接近垫面的高度。摊手邀请时应保持掌心向上，途中翻手会取消 |
-| 下蹲后菜单消失或误触 | 检查 `faceViewer()`。小屋位置固定，`xr-menu.js` 按观察者姿态和投影布局菜单，提示朝向观察者，低视角下垫底半透明。移动期间过滤指尖擦过，普通按钮停留 65 毫秒，移位和退出停留 420 毫秒 |
+| 下蹲后菜单离开视野或误触 | `xr-menu.js` 在首次放置时调用 `anchor()`，之后只在捏住标题栏时平移。转头或下蹲后应回看原空间位置。`faceViewer()` 让提示朝向观察者，低视角下垫底半透明。移动期间过滤指尖擦过，普通按钮停留 65 毫秒，移位和退出停留 420 毫秒 |
 | 单手掉线后栗子悬空 | 检查 `holder` 的输入源身份、`lostAt` 和 `game.disconnect()`。超过 420 毫秒开始返回。另一只手出现时也不能抢走承托权 |
 | 退出 MR 后网页异常 | 检查 `restore()` 是否清掉手势、放置环、菜单和射线，并恢复场景比例、地面、虚拟饲主、相机尺寸和互动状态 |
 
@@ -129,7 +131,8 @@ console.table({ ...document.body.dataset })
 | `npm.cmd test` | 构建、射线与手势逻辑、桌面、触屏、MR 手柄、双手、移动和掌心邀请 |
 | `npm.cmd run test:life` | 另跑路线与生活习性。覆盖多帧率、取消、掌心动作、两种进食和自主睡醒。**这组不在默认测试内** |
 | `npm.cmd run test:xr` | 集中跑模拟头显相关用例 |
-| `npm.cmd run test:care` | 检查两手协作、四种食物、掌心睡醒、声音与静音 |
+| `npm.cmd run test:nest` | 检查网页拖放、菜单空间定位、抓放和进出睡屋 |
+| `npm.cmd run test:care` | 检查两手协作、四种食物的 5 秒补给、掌心睡醒、声音与静音 |
 | `npm.cmd run test:hands` | 双手画面、仅靠关节捏合、近触、断开与恢复 |
 | `npm.cmd run test:palm` | 摊手邀请、握拳和快速翻转的反例、左右手承托、取消与重复邀请 |
 | `npm.cmd run test:movement` | 前后左右、下蹲、起身、低头重新放置和移动误触 |

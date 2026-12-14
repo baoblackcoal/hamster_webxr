@@ -58,7 +58,7 @@ export function xrMenu(scene) {
       c.font = 'bold 43px sans-serif'
       c.textAlign = 'center'
       c.textBaseline = 'middle'
-      c.fillText('栗子的照护站', w / 2, 64)
+      c.fillText('⠿  捏住移动  ⠿', w / 2, 64)
       for (const x of [130, w - 130]) {
         c.fillStyle = '#ffc675'
         c.beginPath()
@@ -68,6 +68,10 @@ export function xrMenu(scene) {
     }),
     13,
   )
+  const grip = group(panel, 0, 0.102, 0)
+  grip.name = 'panel-grip'
+  let anchored = false,
+    drag = null
   const maps = new Map()
   function label(text) {
     if (!maps.has(text))
@@ -106,8 +110,9 @@ export function xrMenu(scene) {
         Math.abs(tip.z) < (previous === b.name ? 0.032 : 0.013),
     )?.name
   }
-  function update(viewer, state) {
-    // 按头显可见范围布局，让面板留在左上方，保持在可触及的距离。
+  function anchor(viewer) {
+    // 只在初次放置时使用头显姿态，后续完全保留参考空间中的变换。
+    anchored = true
     const projection = viewer.views[0].projectionMatrix
     const scale = Math.min(1, 1.02 / projection[0], 1.32 / projection[5])
     panel.scale.setScalar(scale)
@@ -117,6 +122,15 @@ export function xrMenu(scene) {
       .applyQuaternion(panel.quaternion)
       .add(viewer.transform.position)
     panel.updateMatrixWorld(true)
+  }
+  function reset() {
+    anchored = false
+    drag = null
+    bg.material.color.set(0xffffff)
+  }
+  function update(viewer, state, inputs) {
+    if (!anchored) anchor(viewer)
+    if (drag && !inputs.includes(drag.owner)) stop()
     for (const b of controls) {
       const id = b.name
       const enabled = id === 'sound' || id === 'music'
@@ -130,18 +144,64 @@ export function xrMenu(scene) {
         : active
           ? { hold: '放下', wheel: '回来', sleep: '唤醒' }[id]
           : null
+      if (state.stock[id]) {
+        b.material.map = label(titles[id] + ' ' + state.stock[id])
+        b.material.color.set(0xbeb7ac)
+        continue
+      }
       b.material.map = label(text || titles[id])
       b.material.color.set(active ? 0xffce82 : 0xffffff)
     }
   }
+  function onHandle(pos) {
+    if (!pos) return false
+    panel.worldToLocal(tip.copy(pos))
+    return Math.abs(tip.x) < 0.148 && Math.abs(tip.y - 0.102) < 0.023 && Math.abs(tip.z) < 0.035
+  }
+  function stop() {
+    drag = null
+    bg.material.color.set(0xffffff)
+  }
+  function move(input, pressed, down, pin, ray, hover, now) {
+    if (drag && drag.owner !== input) return false
+    if (!drag) {
+      if (!pressed) return false
+      const direct = onHandle(pin)
+      if (!direct && !(hover && ray)) return false
+      const distance = direct ? 0 : grip.getWorldPosition(tip).distanceTo(ray.origin)
+      const handle = direct ? pin : ray.at(distance, tip)
+      drag = { owner: input, distance, offset: panel.position.clone().sub(handle), last: now }
+      bg.material.color.set(0x99ffe1)
+    }
+    const pos = drag.distance ? ray?.at(drag.distance, tip) : pin
+    if (!down || now - drag.last > 350) stop()
+    else if (pos) {
+      panel.position.copy(pos).add(drag.offset)
+      panel.updateMatrixWorld(true)
+      drag.last = now
+    }
+    return true
+  }
+  const targets = [...controls, bg]
   function point(ray, beam, start) {
-    const hit = ray.intersectObjects([...controls, bg], false)[0]
+    const hit = ray.intersectObjects(targets, false)[0]
     if (!hit) return
     beam?.draw(ray.ray, hit.distance, true, start)
-    return hit.object.name || undefined
+    return hit.object.name || (onHandle(hit.point) ? 'drag' : undefined)
   }
   function highlight(action, pressed) {
     controls.find((b) => b.name === action)?.material.color.set(pressed ? 0xffbe60 : 0x92eed8)
   }
-  return { panel, update, point, touch, highlight }
+  return {
+    panel,
+    update,
+    point,
+    touch,
+    highlight,
+    move,
+    reset,
+    get moving() {
+      return !!drag
+    },
+  }
 }

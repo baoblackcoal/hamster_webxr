@@ -1,4 +1,5 @@
-import { Vector3 } from 'three'
+import { Group, Vector3 } from 'three'
+import { nest } from '../src/nest.js'
 import assert from 'node:assert/strict'
 import { journey } from '../src/journey.js'
 
@@ -56,3 +57,34 @@ for (let i = 0; i < 600; i++) {
   if (i > 300) assert.equal(frame.phase, 'floor')
 }
 console.log('中途取消和高处等待通过')
+
+// 从垫上出发、在门口放下、直接放在窝内，分别在进门前后及睡熟后唤醒。
+const home = new Group()
+home.rotation.y = -0.46
+home.position.set(3.69, 0, -1.56)
+const local = (p) => home.worldToLocal(p.clone())
+const den = nest(home)
+const porch = home.localToWorld(new Vector3(0.25, 0.46, 1.65))
+const cotton = home.localToWorld(new Vector3(0, 0.52, 0.45))
+assert(den.inside(porch) && den.inside(cotton))
+assert(!den.inside(new Vector3()))
+for (const origin of [null, porch, cotton]) {
+  for (const wakeAt of [0.2, 0.77, 1.55, 3.2]) {
+    den.begin(origin)
+    let last = origin?.clone() || new Vector3()
+    const step = (age, back) => {
+      const { position } = den.update(age, back, {})
+      assert(position.distanceTo(last) < 0.12, '进窝或唤醒时发生位置跳变')
+      const pt = local(position)
+      if (Math.abs(pt.z - 1.05) < 0.08) assert(Math.abs(pt.x) < 0.3, '应从拱门进出')
+      if (origin === cotton && back === null) assert(pt.z < 0.5, '已在窝里时不应折返门口')
+      last.copy(position)
+    }
+    for (let i = 1; i <= Math.round(wakeAt * 60); i++) step(i / 60, null)
+    if (wakeAt > 3) assert(local(last).distanceTo(new Vector3(0, 0.32, 0.08)) < 1e-6)
+    den.wake()
+    for (let i = 0; i <= 144; i++) step(wakeAt + i / 60, i / 60)
+    assert(last.length() < 1e-6)
+  }
+}
+console.log('12 组进窝、途中唤醒和出门路径通过')

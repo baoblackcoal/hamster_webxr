@@ -72,6 +72,7 @@ export function initXR({ scene, world, renderer, env, game, person, pet, resize 
   const status = label(world, '', 5.25, 0.65)
   status.visible = false
   status.material.depthTest = true
+  status.renderOrder = 10
   status.position.set(0, 3.99, -0.5)
   const statusMaps = new Map()
   let notice = '',
@@ -116,18 +117,45 @@ export function initXR({ scene, world, renderer, env, game, person, pet, resize 
   cursor.visible = false
   const board = xrMenu(scene)
   const menu = board.panel
+  let grab = null
+  const dragRay = new T.Raycaster()
+  const localPin = v()
   const food = feeding(scene, env, pet, game, message)
   const sleepTag = label(scene, 'Z z z', 0.062, 0.025)
+  sleepTag.renderOrder = 11
   sleepTag.visible = false
   const eye = v()
   const lastEye = v()
+  const menuEye = v(),
+    projected = v()
+  // 将提示中心沿视线投到菜单平面，面板挪到正前方时让文字避开按钮。
+  function alignStatus() {
+    menu.worldToLocal(menuEye.copy(eye))
+    const halfWidth = (2.625 * world.scale.x) / menu.scale.x
+    const halfHeight = (0.325 * world.scale.y) / menu.scale.y
+    for (const x of [0, 3.1, -3.1]) {
+      projected.set(x, 3.99, -0.5)
+      menu.worldToLocal(world.localToWorld(projected))
+      const t = menuEye.z / (menuEye.z - projected.z)
+      if (t <= 0) break
+      projected.lerpVectors(menuEye, projected, t)
+      if (
+        Math.abs(projected.x) > 0.16 + halfWidth * t ||
+        Math.abs(projected.y) > 0.14 + halfHeight * t
+      ) {
+        status.position.x = x
+        return
+      }
+    }
+    status.position.x = 0
+  }
   let movingUntil = 0
   const matTop = env.rug.material
   const matBelow = matTop.clone()
   matBelow.transparent = true
   matBelow.opacity = 0.14
   matBelow.depthWrite = false
-  // 小屋和垫子始终固定在放置点。只让操作栏和提示牌朝向头显。
+  // 小屋和垫子始终固定在放置点。只让提示牌朝向头显。
   function faceViewer(viewer, now) {
     eye.copy(viewer.transform.position)
     // 蹲下或迈步时手会随身体越过按钮，避免把经过当作主动按下。
@@ -135,6 +163,7 @@ export function initXR({ scene, world, renderer, env, game, person, pet, resize 
       lastEye.copy(eye)
       movingUntil = now + 160
     }
+    alignStatus()
     status.lookAt(eye)
     world.worldToLocal(eye)
     // 低于垫面时，避免不透明的底板挡住仓鼠。上表面本身只从上方可见。
@@ -155,6 +184,8 @@ export function initXR({ scene, world, renderer, env, game, person, pet, resize 
     for (const beam of pointer) beam.visible = false
     for (const hand of hands) hand.root.visible = false
     gestures.clear()
+    grab = null
+    board.reset()
     food.clear()
     sleepTag.visible = false
     invited = null
@@ -204,10 +235,16 @@ export function initXR({ scene, world, renderer, env, game, person, pet, resize 
       message(input.hand ? '掌心朝上摊开，邀请栗子上手' : '瞄准栗子，按扳机轻抚', 2200)
       return
     }
+    if (grab || board.moving) return
     if (action === 'music' || action === 'sound') {
       toggle(action)
       updateAudio()
       message((action === 'sound' ? '音效' : '音乐') + (audio[action] ? '已开启' : '已关闭'))
+      return
+    }
+    if (action === 'drag') return
+    if (foods[action] && !game.supplies.available(action)) {
+      message(foods[action] + ' · ' + game.supplies.labels[action])
       return
     }
     if (stateHolds(input) && !action) action = 'hold'
@@ -216,6 +253,7 @@ export function initXR({ scene, world, renderer, env, game, person, pet, resize 
       ring.visible = false
       food.clear()
       sleepTag.visible = false
+      grab = null
       menu.visible = world.visible = placed = ready = false
       holder = null
       near = false
@@ -239,7 +277,7 @@ export function initXR({ scene, world, renderer, env, game, person, pet, resize 
       return
     }
     if (!action) {
-      message('指向左上菜单，或靠近食物捏取')
+      message('指向照护菜单，或靠近食物捏取')
       return
     }
     holder = input
@@ -255,7 +293,7 @@ export function initXR({ scene, world, renderer, env, game, person, pet, resize 
     if (!ready || !session) return
     const g = gesture(e.inputSource),
       now = performance.now()
-    if (g.handling || !g.pinch.native(now)) return
+    if (board.moving || grab || g.handling || !g.pinch.native(now)) return
     const aimed = point(e.frame, e.inputSource)
     command(e.inputSource, g.poke || aimed || (now - g.hoverTime < 150 ? g.hover : null))
   }
@@ -275,7 +313,33 @@ export function initXR({ scene, world, renderer, env, game, person, pet, resize 
         : undefined
     const pressed = g.pinch.sample(hand.gap, input.gamepad?.buttons?.[0]?.value || 0, now)
     const offering = placed && input.hand && g.offer.sample(hand, now)
-    const canPick = !stateHolds(input) && (game.mode !== 'hold' || game.settled)
+    const tracked = hand.tracked && Number.isFinite(hand.gap)
+    const pin = tracked ? hand.pin : null
+    if (placed && grab?.input === input) {
+      if (!g.pinch.down || now - grab.last > 350) {
+        game.drop({ cancel: now - grab.last > 350, tap: now - grab.since < 600 })
+        if (game.mode === 'hold') holder = input
+        grab = null
+        lastCommand = now
+      } else if (pin) {
+        grab.last = now
+        game.move(world.worldToLocal(localPin.copy(pin)).add(grab.offset))
+      }
+      return false
+    }
+    if (placed && !food.busy && !grab && !stateHolds(input) && (pressed || board.moving)) {
+      const ray = inputRay(frame, input, ref, dragRay.ray) ? dragRay.ray : null
+      const handle =
+        (ray && board.point(dragRay) === 'drag') || (g.hover === 'drag' && now - g.hoverTime < 140)
+      if (board.move(input, pressed, g.pinch.down, pin, ray, handle, now)) {
+        g.poke = g.hover = null
+        g.touched = true
+        lastCommand = now
+        return false
+      }
+    }
+    const canPick =
+      !grab && !board.moving && !stateHolds(input) && (game.mode !== 'hold' || game.settled)
     g.handling = placed && food.update(input, i, hand, g, pressed, now, canPick)
     if (g.handling) {
       g.poke = null
@@ -291,6 +355,27 @@ export function initXR({ scene, world, renderer, env, game, person, pet, resize 
       input.hand &&
       !stateHolds(input) &&
       pet.head.getWorldPosition(petCenter).distanceTo(tip) < (near ? 0.076 : 0.058)
+    if (
+      pressed &&
+      placed &&
+      pin &&
+      !stateHolds(input) &&
+      !poke &&
+      !grab &&
+      !board.moving &&
+      (onPet || pet.head.getWorldPosition(petCenter).distanceTo(pin) < 0.065) &&
+      game.grab()
+    ) {
+      const offset = pet.pivot.position
+        .clone()
+        .add(pet.root.position)
+        .sub(world.worldToLocal(localPin.copy(pin)))
+      grab = { input, since: now, last: now, offset }
+      holder = invited = null
+      g.poke = g.hover = null
+      expires = 0
+      return false
+    }
     const action =
       poke || aimed || (onPet ? (game.sleeping || game.settled ? 'pet' : 'hold') : null)
     if (action) {
@@ -340,6 +425,8 @@ export function initXR({ scene, world, renderer, env, game, person, pet, resize 
     const canInvite =
       !holding &&
       !food.busy &&
+      !board.moving &&
+      !grab &&
       !invited &&
       game.mode !== 'sleep' &&
       (game.mode === 'idle' || game.natural || game.mode === 'pet') &&
@@ -388,7 +475,7 @@ export function initXR({ scene, world, renderer, env, game, person, pet, resize 
         panel(
           '进入混合现实',
           '请在支持 WebXR 混合现实的头显浏览器里打开此页，并允许空间追踪。',
-          '看向桌面，按扳机或捏合放置小屋。指向左上菜单捏合选择。手心朝上可邀请栗子，空闲手捏取食物送到嘴边。',
+          '看向桌面，按扳机或捏合放置小屋。指向照护菜单捏合选择。手心朝上可邀请栗子，空闲手捏取食物送到嘴边。',
         )
         return
       }
@@ -465,8 +552,12 @@ export function initXR({ scene, world, renderer, env, game, person, pet, resize 
       for (let i = 0; i < inputs.length && !placed; i++) processInput(frame, ref, inputs[i], i, now)
       return
     }
+    board.update(viewer, state, inputs)
     faceViewer(viewer, now)
-    board.update(viewer, state)
+    if (grab && (!inputs.includes(grab.input) || game.mode !== 'carry')) {
+      game.drop({ cancel: true })
+      grab = null
+    }
     world.updateMatrixWorld(true)
     food.start(inputs)
     let touching = false
@@ -486,8 +577,12 @@ export function initXR({ scene, world, renderer, env, game, person, pet, resize 
       now - lastCommand > 300
     )
       game.act('pet')
-    const help = hasHands ? '左上选动作，捏食物送到嘴边' : '左上选动作，按扳机确认'
-    const holdText = hasHands ? '空手喂食或哄睡，托手捏合放下' : '左上菜单喂食或哄睡'
+    const help = hasHands
+      ? Math.floor(now / 4800) % 2
+        ? '捏住栗子，移到屋门口松手'
+        : '菜单选动作，捏食物送到嘴边'
+      : '菜单选动作，按扳机确认'
+    const holdText = hasHands ? '空手喂食或哄睡，托手捏合放下' : '照护菜单喂食或哄睡'
     setText(
       status,
       !hasTracking
@@ -507,7 +602,7 @@ export function initXR({ scene, world, renderer, env, game, person, pet, resize 
     near = touching
     // 头显中由用户的掌心或控制器承托。追踪丢失时让栗子回垫子。
     offered.show(state.snack)
-    if (state.mode === 'hold' || state.snack) {
+    if ((state.mode === 'hold' && game.mode === 'hold') || state.snack) {
       const hand = hands[inputs.indexOf(holder)]
       const space = holder?.gripSpace || holder?.targetRaySpace
       const grip = inputs.includes(holder) && space ? frame.getPose(space, ref) : null

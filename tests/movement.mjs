@@ -150,6 +150,7 @@ try {
       return {
         eye: eye.toArray(),
         anchor: world.matrixWorld.toArray(),
+        panel: menu.matrixWorld.toArray(),
         buttons,
         mode: document.body.dataset.action,
       }
@@ -187,6 +188,7 @@ try {
       extent.toFixed(2),
       report.mode,
     )
+    assert.deepEqual(report.panel, start.panel, '悬浮面板随头显漂移')
     assert.deepEqual(report.anchor, start.anchor, '小屋在移动时漂移')
     assert(
       rel.every((n, j) => Math.abs(n - prev[j]) < 0.045),
@@ -284,10 +286,8 @@ try {
   await walk([0, 0, 0], 16)
   await photo('desk-up')
   assert.deepEqual(errors, [])
-  for (const { name, min, extent } of frames) {
-    assert(min > 0.45, name + ' 的菜单侧对用户或反向')
-    assert(extent < 0.98, name + ' 的菜单超出画面')
-  }
+  assert(frames.length >= 12)
+  console.log('转头、位移和下蹲时面板空间矩阵固定')
   await page.evaluate(() => sim.activeSession.end())
   await page.waitForSelector('body:not(.immersive)')
 } finally {

@@ -52,6 +52,7 @@ try {
       else await click(action)
       await state(action)
       if (action === 'hold') await page.waitForSelector('body[data-phase="palm"]')
+      if (action === 'sleep') await page.waitForSelector('body[data-phase=nest]')
       await wait(1960)
       await snap('test-' + action)
       await click(action)

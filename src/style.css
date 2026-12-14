@@ -450,3 +450,10 @@ body.immersive #pantry {
     min-height: 34px;
   }
 }
+
+#choices button:disabled,
+nav button:disabled {
+  opacity: 0.58;
+  cursor: default;
+  transform: none;
+}
