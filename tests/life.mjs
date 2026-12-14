@@ -7,7 +7,9 @@ const server = process.env.SITE
   : await preview({ preview: { port: 4195, strictPort: true } })
 const browser = await launchChrome()
 try {
-  const page = await browser.newPage({ viewport: { width: 1100, height: 740 } })
+  const page = await browser.newPage({
+    viewport: { width: 1100, height: 740 },
+  })
   const errors = []
   page.on('pageerror', (e) => errors.push(e.message))
   await page.addInitScript(() => {
@@ -86,6 +88,11 @@ try {
   await page.waitForTimeout(420)
   await shot('pouch')
   await wait('action', 'idle')
+  for (const count of ['2', '3']) {
+    await click('feed')
+    await wait('stored', count)
+    await wait('action', 'idle')
+  }
   await click('feed')
   await page.waitForFunction(
     () => document.querySelector('#caption').textContent.includes('吃得干干净净'),
@@ -98,7 +105,9 @@ try {
   const seen = []
   const end = Date.now() + 175000
   while (Date.now() < end && seen.length < expected.length) {
-    const { activity, action } = await page.evaluate(() => ({ ...document.body.dataset }))
+    const { activity, action } = await page.evaluate(() => ({
+      ...document.body.dataset,
+    }))
     if (activity === 'auto' && expected.includes(action) && !seen.includes(action)) {
       seen.push(action)
       console.log('自主活动', action)

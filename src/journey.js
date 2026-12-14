@@ -1,9 +1,10 @@
+import { front, onPlatform } from './platform.js'
 import { Vector3, MathUtils } from 'three'
 
 const v = (...a) => new Vector3(...a)
 const smooth = MathUtils.smoothstep
 const floor = -0.035
-const rest = v(-1.48, 0.5, 3.08),
+const rest = v(-1.48, 0.5, front - 0.92),
   raised = v(-0.17, 1.06, 0.45)
 const jumps = new Set(['down', 'onto', 'off', 'up', 'miss'])
 const gravity = 9.81 / 0.062
@@ -42,7 +43,8 @@ export function journey() {
       to.copy(target)
       // 根据高度差选取顶点，按重力推算起跳速度和落地时间。
       const apex = Math.max(from.y, to.y) + (id === 'miss' ? 0 : id === 'onto' ? 0.82 : 0.57)
-      duration = Math.sqrt((2 * (apex - from.y)) / gravity) + Math.sqrt((2 * (apex - to.y)) / gravity)
+      duration =
+        Math.sqrt((2 * (apex - from.y)) / gravity) + Math.sqrt((2 * (apex - to.y)) / gravity)
       duration = Math.max(0.01, duration)
     }
   }
@@ -54,8 +56,8 @@ export function journey() {
     if (!xr) palm.lerpVectors(rest, raised, smooth(raisedBy, 0, 1))
     if (!last || (xr && contact && phase === 'approach' && age < 0.18)) {
       side = palm.x > 0 ? -1 : 1
-      edge.set(side * 0.49, 0, 3.49)
-      landing.set(side * 0.67, floor, 4.53)
+      edge.set(side * 0.49, 0, front - 0.56)
+      landing.set(side * 0.67, floor, front + 0.55)
     }
     last = phase
     const pose = {}
@@ -72,6 +74,7 @@ export function journey() {
       const distance = Math.min(n, speed * dt * Math.max(0, alignment))
       pos.x += (dx * distance) / n
       pos.z += (dz * distance) / n
+      if (phase === 'floor' || phase === 'back') pos.y = onPlatform(pos.x, pos.z) ? 0 : floor
       stride += distance * 5.3
       if (phase === 'floor') groundWalk += distance
       walk = Math.min(1, distance / Math.max(dt * 2.6, 0.001))
@@ -80,7 +83,11 @@ export function journey() {
     const nearFloor = palm.y < 2.72 && palm.y > -0.65
     const inReach = Math.hypot(palm.x, palm.z) < 10 && palm.z > 1.45
     const cue =
-      palm.y >= 2.72 ? '把手放低些，靠近垫子' : palm.y <= -0.65 ? '把手抬到垫子旁' : '把手移到垫子前方'
+      palm.y >= 2.72
+        ? '把手放低些，靠近垫子'
+        : palm.y <= -0.65
+          ? '把手抬到垫子旁'
+          : '把手移到垫子前方'
     if (phase === 'approach') {
       caption = '先到垫子边看看'
       if (returning) begin('home')
@@ -90,12 +97,14 @@ export function journey() {
       if (returning) begin('back')
       else {
         // 将最后一步留给小跳，掌心移动时只在地面追随它。
-        goal.set(palm.x, floor, Math.max(3.78, palm.z))
-        if (!inReach) goal.set(0, floor, 4.44)
+        // 掌心可能伸到扩大后的垫面内，走到离掌心一步的地方再跳。
+        const nearZ = Math.max(palm.z, Math.min(front + 0.1, palm.z + 1.07))
+        goal.set(palm.x, onPlatform(palm.x, nearZ) ? 0 : floor, nearZ)
+        if (!inReach) goal.set(0, floor, front + 0.57)
         const d = pos.distanceTo(goal)
         const gap = Math.hypot(pos.x - palm.x, pos.z - palm.z)
         if (groundWalk < 0.87 && gap < 1.65) {
-          step(goal.set(landing.x - side * 1.1, floor, 4.46))
+          step(goal.set(landing.x - side * 1.1, floor, front + 0.49))
         } else if (d > 0.12 && (gap > 1.24 || age < 0.32)) {
           step(goal)
         } else {
@@ -117,8 +126,13 @@ export function journey() {
         caption = '先放低手掌，再跳下去'
         if (lost || (!xr && raisedBy === 0) || (xr && nearFloor && inReach)) {
           // 返回时向垫子方向跳下，留出一段沿着垫边跑的距离。
-          goal.set(palm.x + side * 0.5, floor, Math.max(4.16, palm.z - 0.94))
+          goal.set(
+            palm.x + side * 0.5,
+            floor,
+            Math.max(Math.min(front + 0.17, palm.z + 1.21), palm.z - 0.94),
+          )
           if (goal.distanceTo(landing) < 1.05) goal.x = landing.x - side * 1.18
+          if (onPlatform(goal.x, goal.z)) goal.y = 0
           begin('off', goal)
         } else if (xr) caption = cue
       }

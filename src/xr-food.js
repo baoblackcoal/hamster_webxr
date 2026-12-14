@@ -1,3 +1,4 @@
+import { feedingSide } from './pouches'
 import { v, group, add } from './shapes'
 import { foods, serving } from './food'
 import * as T from 'three'
@@ -64,7 +65,7 @@ export function feeding(scene, env, pet, game, message) {
       const d = pet.mouth.getWorldPosition(mouth).distanceTo(pin)
       if (d < (kind === 'water' ? 0.053 : 0.046)) {
         g.fedAt = now
-        game.act(kind, true)
+        game.act(kind, true, null, feedingSide(pet, pin))
         message(kind === 'water' ? '咕嘟，喝一小口' : '接住了' + foods[kind], 850)
         clear()
         g.hover = null

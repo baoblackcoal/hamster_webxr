@@ -2,6 +2,7 @@ import * as T from 'three'
 import { group, texture, add, v } from './shapes'
 import { audio } from './audio'
 import { foods } from './food'
+import { menuHeight, platform } from './platform'
 
 const layout = [
   ['feed', 'carrot', 'cabbage'],
@@ -20,7 +21,7 @@ const titles = {
   reposition: '移位',
   end: '退出',
 }
-export function xrMenu(scene) {
+export function xrMenu(scene, world) {
   const panel = group(scene)
   panel.name = 'care-panel'
   panel.visible = false
@@ -107,20 +108,17 @@ export function xrMenu(scene) {
       (b) =>
         Math.abs(tip.x - b.position.x) < 0.045 &&
         Math.abs(tip.y - b.position.y) < 0.0225 &&
-        Math.abs(tip.z) < (previous === b.name ? 0.032 : 0.013),
+        Math.abs(tip.z) * panel.scale.z < (previous === b.name ? 0.032 : 0.013),
     )?.name
   }
   function anchor(viewer) {
-    // 只在初次放置时使用头显姿态，后续完全保留参考空间中的变换。
+    // 每次放置仅换算一次。面板留在参考空间中，不继承头显后续的运动。
     anchored = true
-    const projection = viewer.views[0].projectionMatrix
-    const scale = Math.min(1, 1.02 / projection[0], 1.32 / projection[5])
-    panel.scale.setScalar(scale)
-    panel.quaternion.copy(viewer.transform.orientation)
-    panel.position
-      .set(-0.313 * scale, 0.214 * scale, -0.57)
-      .applyQuaternion(panel.quaternion)
-      .add(viewer.transform.position)
+    world.localToWorld(panel.position.set(0, menuHeight, platform.centerZ))
+    const eye = v().copy(viewer.transform.position)
+    panel.lookAt(eye)
+    // 放在较远的桌面上也能看清字，靠近时仍然保留原来的按钮大小。
+    panel.scale.setScalar(T.MathUtils.clamp(panel.position.distanceTo(eye) / 0.8, 1, 1.5))
     panel.updateMatrixWorld(true)
   }
   function reset() {
@@ -156,7 +154,11 @@ export function xrMenu(scene) {
   function onHandle(pos) {
     if (!pos) return false
     panel.worldToLocal(tip.copy(pos))
-    return Math.abs(tip.x) < 0.148 && Math.abs(tip.y - 0.102) < 0.023 && Math.abs(tip.z) < 0.035
+    return (
+      Math.abs(tip.x) < 0.148 &&
+      Math.abs(tip.y - 0.102) < 0.023 &&
+      Math.abs(tip.z) * panel.scale.z < 0.035
+    )
   }
   function stop() {
     drag = null

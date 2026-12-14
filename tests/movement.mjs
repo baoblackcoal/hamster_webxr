@@ -151,11 +151,57 @@ try {
         eye: eye.toArray(),
         anchor: world.matrixWorld.toArray(),
         panel: menu.matrixWorld.toArray(),
+        status: scene
+          .getObjectByName('care-status')
+          .getWorldPosition(vec())
+          .sub(scene.getObjectByName('platform').getWorldPosition(vec()))
+          .toArray(),
+        offset: menu.position
+          .clone()
+          .sub(scene.getObjectByName('platform').getWorldPosition(vec()))
+          .toArray(),
         buttons,
         mode: document.body.dataset.action,
+        auto: document.body.dataset.activity === 'auto',
       }
     })
+  const checkMenu = (report) => {
+    console.log('文字相对活动台中心的偏移（米）', report.status)
+    const [sx, sy, sz] = report.status
+    assert(Math.hypot(sx, sz) < 0.001 && Math.abs(sy - 0.62) < 0.003, '文字未在平台正上方五个站高')
+    const [dx, dy, dz] = report.offset
+    console.log('菜单相对活动台中心的偏移（米）', report.offset)
+    assert(
+      Math.hypot(dx, dz) < 0.001 && Math.abs(dy - 1.24) < 0.003,
+      '菜单未位于台面中心正上方十个站高',
+    )
+    assert(
+      report.buttons.every((b) => b.facing > 0.9),
+      '菜单应朝向放置者',
+    )
+  }
   const start = await inspect()
+  checkMenu(start)
+  const lookUp = async (report, name) => {
+    const [x, y, z] = report.panel.slice(12, 15)
+    await remote('look_at', { device: 'headset', target: { x: h.x + x, y: h.y + y, z: h.z + z } })
+    await pause(420)
+    const looking = await inspect()
+    assert.deepEqual(looking.panel, report.panel)
+    assert(
+      looking.buttons.every((b) => b.screen.every((n) => Math.abs(n) < 1)),
+      '抬头时菜单按钮应全部在画面中',
+    )
+    await page.screenshot({ path: 'test-output/move-menu-' + name + '.png' })
+    await remote('look_at', {
+      device: 'headset',
+      target: { x: h.x + x, y: h.y + y - 0.86, z: h.z + z },
+    })
+    await pause(280)
+    await page.screenshot({ path: 'test-output/move-both-' + name + '.png' })
+  }
+  await lookUp(start, 'up')
+  await remote('look_at', { device: 'headset', target: focus })
   console.log('头显初始位置', h, '相机', start.eye, '放置点', start.anchor.slice(12, 15))
   const frames = []
   const aim = async (index, action, name) => {
@@ -188,6 +234,7 @@ try {
       extent.toFixed(2),
       report.mode,
     )
+    assert(Math.abs(report.status[1] - 0.62) < 0.003, '文字高度变化')
     assert.deepEqual(report.panel, start.panel, '悬浮面板随头显漂移')
     assert.deepEqual(report.anchor, start.anchor, '小屋在移动时漂移')
     assert(
@@ -221,7 +268,15 @@ try {
       await state('pet')
       console.log('靠近后食指触碰菜单通过')
     }
-    if (id === 'back') await aim(0, 'feed', id)
+    if (id === 'back') {
+      await remote('look_at', {
+        device: 'headset',
+        target: { x: h.x, y: h.y + 0.33, z: h.z - 0.667 },
+      })
+      await pause(300)
+      await page.screenshot({ path: 'test-output/move-overview.png' })
+      await aim(0, 'feed', id)
+    }
     if (id === 'left') await aim(4, 'sleep', id)
     if (id === 'right') await aim(4, 'idle', id)
     if (id === 'squat') {
@@ -275,13 +330,18 @@ try {
   await pinch()
   assert.equal(await placed(), true)
   const desk = await inspect()
+  checkMenu(desk)
+  assert.notDeepEqual(start.panel, desk.panel)
+  start.panel = desk.panel
   start.anchor = desk.anchor
+  await lookUp(desk, 'desk')
   const [ax, ay, az] = desk.anchor.slice(12, 15)
   assert(ay < -0.6 && ax > 0.1, '低头放置未随视线变化')
   focus = { x: h.x + ax, y: h.y + ay + 0.086, z: h.z + az }
   await photo('desk')
   await walk([-0.12, ay + 0.115, 0.075], 16)
-  assert.equal((await photo('desk-low')).mode, 'idle', '下蹲时手指经过菜单导致误触')
+  const low = await photo('desk-low')
+  assert(low.mode === 'idle' || low.auto, '下蹲时手指经过菜单导致误触')
   await aim(0, 'feed', 'desk-low')
   await walk([0, 0, 0], 16)
   await photo('desk-up')

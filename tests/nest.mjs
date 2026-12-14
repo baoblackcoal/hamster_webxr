@@ -1,3 +1,4 @@
+import { aimMenu } from './menu.mjs'
 import { launchChrome } from './chrome.mjs'
 import { preview } from 'vite'
 import assert from 'node:assert/strict'
@@ -86,7 +87,28 @@ try {
   await remote('select', { device })
   await page.waitForFunction(() => scene.getObjectByName('care-panel').visible)
   await pause(480)
+  const pointMenu = aimMenu(page, remote, h)
+  const original = await matrix()
+  await pointMenu('panel-grip', device, true)
+  await pause(350)
+  await pose('pinch')
+  await pause(260)
+  await remote('set_transform', {
+    device,
+    anchor: 'target-ray',
+    position: { x: h.x + 0.06, y: h.y - 0.08, z: h.z - 0.26 },
+  })
+  await pause(250)
+  await snap('ray-drag')
+  await pose('point')
+  await pause(320)
   const init = await matrix()
+  assert(
+    Math.abs(init[12] - original[12] + 0.1) < 0.02 &&
+      Math.abs(init[13] - original[13] + 0.14) < 0.02,
+    '高处菜单射线拖动',
+  )
+  console.log('从远处捏住高处菜单并往下拖动通过')
   const grip = await pos('panel-grip')
   await move(grip)
   await pause(220)
@@ -120,8 +142,7 @@ try {
   })
   await pause(350)
   assert.deepEqual(await matrix(), final)
-  const music = await pos('music')
-  await move([music[0], music[1], -0.235], 'target-ray')
+  await pointMenu('music')
   await pause(360)
   await pose('pinch')
   await pause(350)
@@ -148,8 +169,7 @@ try {
   await pause(450)
   await checkBed()
   await snap('xr')
-  const wake = await pos('sleep')
-  await move([wake[0], wake[1], -0.24], 'target-ray')
+  await pointMenu('sleep')
   await pause(350)
   await pose('pinch')
   await pause(350)

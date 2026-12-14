@@ -1,3 +1,4 @@
+import { aimMenu } from './menu.mjs'
 import { launchChrome } from './chrome.mjs'
 import { preview } from 'vite'
 import assert from 'node:assert/strict'
@@ -156,9 +157,16 @@ try {
   await remote('select', { device: right })
   await page.waitForFunction(() => scene.getObjectByName('care-panel').visible)
   await pause(480)
+  const size = await page.evaluate(() => {
+    const rug = scene.getObjectByName('platform')
+    const scale = rug.getWorldScale(rug.scale.clone())
+    return [scale.x * 2, scale.z * 2]
+  })
+  console.log('MR 台面实测宽、深（米）', size)
+  assert(Math.abs(size[0] - 0.78) < 0.003 && Math.abs(size[1] - 0.675) < 0.003)
+  const pointMenu = aimMenu(page, remote, h)
   const aim = async (id) => {
-    const [x, y] = await position(id)
-    await move([x, y, -0.29], 'target-ray')
+    await pointMenu(id)
     await pause(300)
     await pose('pinch')
     await pause(300)
@@ -170,19 +178,31 @@ try {
   await aim('music')
   assert.equal(await page.getAttribute('#music', 'aria-pressed'), 'true')
   await page.waitForFunction(() => !document.getElementById('feed').disabled)
+  const cheeks = () =>
+    page.evaluate(() => scene.getObjectByName('mochi-head').morphTargetInfluences)
+  const feedSide = async (side) => {
+    const target = await page.evaluate((side) => {
+      const mouth = scene.getObjectByName('mouth')
+      return mouth.parent.localToWorld(mouth.position.clone().setX(0.421 * side)).toArray()
+    }, side)
+    await move(target)
+  }
   const pip = await position('pickup-feed')
   await move(pip)
   await pause(260)
   await pose('pinch')
   await move(pip)
   await wait('pickup', 'feed', 2400)
-  await move(await position('mouth'))
+  await feedSide(1)
   await wait('food', 'feed')
   await pose('open')
   await pause(420)
   assert.equal(await page.getAttribute('body', 'data-food'), 'feed')
+  assert.deepEqual(await cheeks(), [0, 0])
   await move([0.15, -0.11, -0.35])
   await wait('action', 'idle')
+  console.log('MR 右侧喂食后', await cheeks())
+  assert.deepEqual(await cheeks(), [0, 2 / 3])
   console.log('菜单音乐开关、垫上手喂瓜子、嘴边松手不误触通过')
   await move([-0.13, -0.11, -0.37], 'grip', left, { palm: 'up', fingers: 'forward' })
   await wait('phase', 'palm')
@@ -237,7 +257,8 @@ try {
         const local = {
           carrot: [0.05, 0.32, 1.44],
           cabbage: [-0.8, 0.5, -1.15],
-          water: [1.86, 0.5, -0.78],
+          // 将水杯放在旧垫面以外，再用手捏起。
+          water: [4.93, 0.5, 1.83],
         }
         return obj.parent.localToWorld(obj.position.clone().fromArray(local[id])).toArray()
       }, id)
@@ -254,15 +275,19 @@ try {
     await move([0.075, -0.023, -0.41])
     await pause(350)
     await snap('pinch-' + id)
-    await move(await position('mouth'))
+    if (id === 'feed') await feedSide(-1)
+    else await move(await position('mouth'))
     await wait('food', id, 3200)
     await pose('open')
     await pause(280)
     await move([0.18, -0.1, -0.38])
     await pause(550)
+    if (id === 'feed') assert.deepEqual(await cheeks(), [0, 2 / 3])
     await snap('xr-' + id)
     assert.equal(await page.getAttribute('body', 'data-phase'), 'palm')
     await wait('food', '')
+    console.log('MR 掌心喂食后', id, await cheeks())
+    assert.deepEqual(await cheeks(), [1, 2 / 3])
     await page.waitForFunction((id) => window.timers[id]?.start, id, { timeout: 2000 })
     const inspect = () =>
       page.evaluate(

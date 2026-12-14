@@ -1,3 +1,4 @@
+import { aimMenu, menuPoint, observeMenu } from './menu.mjs'
 import { launchChrome } from './chrome.mjs'
 import { preview } from 'vite'
 import assert from 'node:assert/strict'
@@ -17,6 +18,7 @@ try {
   const snap = (name) => page.screenshot({ path: 'test-output/hands-' + name + '.png' })
   const state = async (id) =>
     page.waitForSelector('body[data-action="' + id + '"]', { timeout: 10000 })
+  await observeMenu(page)
   await page.goto(process.env.SITE || 'http://localhost:4196/')
   await state('idle')
   await page.addScriptTag({ path: 'node_modules/iwer/build/iwer.min.js' })
@@ -40,14 +42,9 @@ try {
       orientation: { pitch: 0, yaw: 0, roll: 0 },
     })
   const pose = (device, poseId) => remote('set_hand_pose', { device, poseId })
-  const coords = [
-    [-0.407, 0.273],
-    [-0.313, 0.224],
-    [-0.407, 0.175],
-    [-0.313, 0.175],
-    [-0.219, 0.224],
-  ]
-  const button = (i, device = right) => move(device, ...(coords[i] || [-0.313, 0.126]), -0.32)
+  const aim = aimMenu(page, remote, head)
+  const button = (i, device = right) =>
+    aim(['feed', 'pet', 'hold', 'wheel', 'sleep'][i] || 'reposition', device)
   const pinch = async (device = right) => {
     await pose(device, 'pinch')
     await pause(360)
@@ -131,7 +128,7 @@ try {
   await state('pet')
   await pause(1670)
   await snap('stroke')
-  await move(right, -0.219, 0.224, -0.569, 'index-tip')
+  await move(right, ...(await menuPoint(page, 'sleep')), 'index-tip')
   await state('sleep')
   await pause(1420)
   await snap('sleep')

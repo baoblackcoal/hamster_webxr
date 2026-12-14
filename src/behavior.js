@@ -1,3 +1,4 @@
+import { front } from './platform'
 import { temperament } from './mood'
 import { nest } from './nest'
 import { Vector3, MathUtils } from 'three'
@@ -8,6 +9,7 @@ import { track } from './room'
 import { active, $ } from './ui'
 import { foods } from './food'
 import { play, soundtrack } from './audio'
+import { chooseSide, pouchLoads } from './pouches'
 const smooth = MathUtils.smoothstep
 const heart =
   '<svg viewBox="0 0 32 28"><path d="M16 27C13 24 1 17 1 9S12-2 16 5C21-2 31 1 31 9S19 25 16 27"/></svg>'
@@ -35,7 +37,6 @@ export function behavior(pet, person, env) {
   const mood = temperament()
   let placed = false,
     nibble = false,
-    nestPortion = 0,
     visits = 0
   function zone() {
     if (den.inside(carried)) return 'door'
@@ -74,9 +75,9 @@ export function behavior(pet, person, env) {
   let bubble = '',
     caption = '',
     cheek = 0,
-    stored = 0,
+    nextSide = 0,
     stash = false,
-    meals = 0,
+    transition = null,
     startPouch = 0,
     route = null,
     contact = null,
@@ -93,15 +94,23 @@ export function behavior(pet, person, env) {
     nextDirect = false,
     care = '',
     careAt = 0
-  function prepareFood(kind) {
+  const seeds = []
+  let loads = pouchLoads(seeds)
+  // 以入嘴或取出的瞬间为准记账。换动作只会中断手势，已入嘴的瓜子仍留在原侧。
+  function transfer(side, duration) {
+    const before = loads
+    if (side) seeds.push(side)
+    else seeds.pop()
+    loads = pouchLoads(seeds)
+    transition = { before, at: clock, duration }
+  }
+  function prepareFood(kind, side = 0) {
     supplies.start(kind)
     mood.comfort(true)
     meal = kind
-    stored = Math.round(stored)
-    stash = kind === 'feed' && stored < 2 && (mode === 'forage' || meals % 3 !== 1)
-    if (stash && !stored) cheek = meals % 2 === 0 ? 1 : -1
-    startPouch = stored
-    if (kind === 'feed') meals++
+    cheek = kind === 'feed' ? chooseSide(seeds, side) : 0
+    stash = !!cheek
+    startPouch = seeds.length
   }
   function enter(id, natural = false, start = null) {
     supplies?.finish()
@@ -117,25 +126,26 @@ export function behavior(pet, person, env) {
     ending = false
     auto = natural
     placed = !!start && ['dig', 'wheel', 'decline'].includes(id)
-    // 动作被中断时，已递到颊囊里的一颗保留，没递进去的仍在爪上。
-    stored = Math.round(stored)
-    if (id === 'cache') startPouch = stored
+    if (id === 'cache' || id === 'sleep') {
+      startPouch = seeds.length
+      cheek = seeds.at(-1) || 0
+    }
     if (id === 'sleep') {
       den.begin(start)
-      nestPortion = stored
-      nibble = stored > 0.1 && (visits++ % 2 === 0 || Math.random() < 0.65)
+      nibble = seeds.length > 0 && (visits++ % 2 === 0 || Math.random() < 0.65)
     }
     if (id === 'idle') wait = natural ? 1.2 + Math.random() * 1.6 : 5.6
     if (id === 'roam') {
-      roamX = -0.64 - Math.random() * 1.6
-      roamZ = 1.35 + Math.random() * 1.1
+      roamX = -0.65 + Math.random() * 1.03
+      roamZ = front - 1.45 + Math.random() * 0.35
     }
     if (id === 'hold') {
       route = journey()
       contact = null
       lost = false
     }
-    if (id === 'feed' || id === 'forage') prepareFood(id === 'feed' ? nextFood : 'feed')
+    if (id === 'feed') prepareFood(nextFood, nextSide)
+    if (id === 'forage') prepareFood('feed')
     document.body.dataset.phase = ''
     document.body.dataset.activity = natural ? 'auto' : 'manual'
     active(id)
@@ -148,7 +158,7 @@ export function behavior(pet, person, env) {
     release = elapsed
     ending = true
   }
-  function act(id, byHand = false, item = null) {
+  function act(id, byHand = false, item = null, side = 0) {
     if (mode === 'carry') return
     if (id === 'soil') {
       if (!soil.full || mode === 'dig') {
@@ -171,7 +181,7 @@ export function behavior(pet, person, env) {
       careAt = clock
       cuddle = -10
       if (kind) {
-        prepareFood(kind)
+        prepareFood(kind, side)
         care = 'feed'
       } else if (id === 'sleep' || care === 'sleep') care = care === 'sleep' ? 'wake' : 'sleep'
       else {
@@ -183,6 +193,7 @@ export function behavior(pet, person, env) {
       return
     }
     if (kind) {
+      nextSide = side
       nextFood = kind
       nextDirect = byHand
       id = 'feed'
@@ -231,7 +242,8 @@ export function behavior(pet, person, env) {
       if (next === 'forage' && !supplies.available('feed')) next = 'sniff'
       if (next === 'wheel' && !mood.playful) next = 'stretch'
       // 第一次只找到一颗时，留到回窝休息再吃。多出的瓜子可以埋起来。
-      if (next === 'cache' && (!stored || (stored === 1 && visits % 2 === 0))) next = 'sniff'
+      if (next === 'cache' && (!seeds.length || (seeds.length === 1 && visits % 2 === 0)))
+        next = 'sniff'
       enter(next, true)
       return update(0, isXR, mobile)
     }
@@ -318,8 +330,8 @@ export function behavior(pet, person, env) {
     if (mode === 'roam') {
       const p = phase(0, 1.43),
         q = phase(2.32, 4.16)
-      x = roamX * p + (0.51 - roamX) * q
-      z = roamZ * p - 0.32 * q
+      x = roamX * p + (1.21 - roamX) * q
+      z = roamZ * p - 0.22 * q
       const moving = ending
         ? Math.sin(Math.PI * exit)
         : Math.max(Math.sin(Math.PI * s(0, 1.43)), Math.sin(Math.PI * s(2.32, 4.16)))
@@ -327,7 +339,10 @@ export function behavior(pet, person, env) {
       pose.low = 0.65 * pose.walk + 0.25 * exit
       pose.sniff = 0.36 * (1 - pose.walk) * exit
       angle +=
-        exit * (ending ? Math.atan2(-x, -z) : -0.58 + 2.24 * s(1.65, 2.6) - 1.7 * s(4.1, 5.2))
+        exit *
+        (ending
+          ? Math.atan2(-x, -z)
+          : Math.atan2(roamX, roamZ) + 1.85 * s(1.65, 2.6) - 1.7 * s(4.1, 5.2))
       icon = ''
     }
     if (mode === 'stretch') {
@@ -354,7 +369,8 @@ export function behavior(pet, person, env) {
         pose.low += 0.78 * pose.dig
         pose.bite = phase(2.5, 3.05) * (1 - s(3.65, 4.12))
         pose.foodSize = pose.bite
-        if (!ending && a > 2.56) stored = Math.max(0, startPouch - s(2.56, 3.36))
+        pose.tuck = cheek * pose.bite * (1 - s(2.56, 3.36))
+        if (!ending && a >= 2.56 && seeds.length === startPouch) transfer(0, 0.8)
         msg = '在窝边刨个小坑，藏好瓜子'
       }
       icon = ''
@@ -383,15 +399,19 @@ export function behavior(pet, person, env) {
       const water = meal === 'water'
       pose.kind = meal
       pose.bite = weight * smooth(chew, -0.34, 0.08) * (1 - smooth(chew, 2.45, 2.84))
-      const tuck = stash ? smooth(chew, 1.54, 2.38) : 0
+      // 先嗑壳，再送到嘴角。瓜子完全入嘴前，两个颊囊都保持原状。
+      const inside = 2.12
+      const tuck = stash ? smooth(chew, 1.68, inside) : 0
       pose.foodSize =
-        chew >= 0 ? weight * (1 - smooth(chew, water ? 2.08 : stash ? 1.56 : 0.34, 2.38)) : 0
+        chew < 0
+          ? 0
+          : weight *
+            (1 - (stash ? smooth(chew, 1.84, inside) : smooth(chew, water ? 2.08 : 0.54, 2.38)))
       pose.tuck = cheek * tuck * pose.bite
+      if (stash && !ending && tuck === 1 && seeds.length === startPouch) transfer(cheek, 0.46)
+      if (stash) pose.press = smooth(chew, inside, 2.58)
       pose.tilt = 0.12 * pose.tuck
       if (water) pose.gaze = pose.bite * (0.094 + 0.082 * Math.sin(chew * 15))
-      if (stash && tuck > 0 && !ending) {
-        stored = startPouch + tuck
-      }
       icon = chew < 0 ? '!' : chew > 2.38 ? heart : ''
       msg =
         chew < 0
@@ -516,7 +536,7 @@ export function behavior(pet, person, env) {
         pose.kind = 'feed'
         pose.tuck = cheek * sit * (1 - extract)
         pose.foodSize = smooth(chew, 0.44, 0.89) * (1 - smooth(chew, 1.34, 2.74))
-        stored = Math.max(0, nestPortion - extract)
+        if (chew >= 0.44 && seeds.length === startPouch) transfer(0, 0.61)
         stage = 'nest-snack'
         icon = ''
         msg = chew < 1 ? '从颊囊里掏出瓜子' : '在棉花窝里慢慢嗑瓜子'
@@ -567,14 +587,20 @@ export function behavior(pet, person, env) {
     }
     supplies.update()
     soundtrack(pose)
-    pose.pouch = Math.min(1, stored) * 0.81 + Math.max(0, stored - 1) * 0.19
-    pose.cheek = cheek
+    pose.cheeks = loads
+    if (transition) {
+      const fraction = smooth(clock - transition.at, 0, transition.duration)
+      pose.cheeks = loads.map((load, i) => MathUtils.lerp(transition.before[i], load, fraction))
+      if (fraction === 1) transition = null
+    }
     const data = document.body.dataset
     const food = pose.bite > 0.05 ? pose.kind : ''
     if (data.food !== food) data.food = food
     const sleeping = pose.sleep > 0.6 ? 'yes' : ''
     if (data.sleeping !== sleeping) data.sleeping = sleeping
-    const full = stored > 0.72 ? 'full' : ''
+    const full = seeds.length ? 'full' : ''
+    const count = String(seeds.length)
+    if (data.stored !== count) data.stored = count
     if (data.pouch !== full) data.pouch = full
     if (data.phase !== stage) data.phase = stage
     if (data.palm !== handPose) data.palm = handPose

@@ -1,3 +1,4 @@
+import { aimMenu, observeMenu } from './menu.mjs'
 import { launchChrome } from './chrome.mjs'
 import { preview } from 'vite'
 import assert from 'node:assert/strict'
@@ -22,6 +23,7 @@ try {
     page.waitForSelector('body[data-action="' + name + '"]', { timeout: 7500 })
   const click = async (name) => page.locator('#' + name).click({ timeout: 5000 })
   const wait = (ms) => page.waitForTimeout(ms)
+  await observeMenu(page)
   await page.goto(process.env.SITE || 'http://localhost:4192/')
   await state('idle')
   if (!process.argv.includes('--xr')) {
@@ -151,19 +153,12 @@ try {
   await select()
   await snap('placed')
   await checkBeam('controller-off-panel')
-  await remote('set_transform', {
-    device: 'controller-right',
-    position: { x: -0.313, y: head.y + 0.224, z: -0.3 },
-    orientation: { pitch: 0, yaw: 0, roll: 0 },
-  })
+  const aim = aimMenu(page, remote, head)
+  await aim('pet', 'controller-right', true)
   await wait(280)
   await checkBeam('controller-hit', true)
   await remote('set_input_mode', { mode: 'hand' })
-  await remote('set_transform', {
-    device: 'hand-right',
-    position: { x: -0.407, y: head.y + 0.175, z: -0.3 },
-    orientation: { pitch: 0, yaw: 0, roll: 0 },
-  })
+  await aim('hold', 'hand-right', true)
   await wait(350)
   await checkBeam('hand-hit', true)
   await remote('select', { device: 'hand-right' })
@@ -174,23 +169,28 @@ try {
     position: { x: 0.15, y: head.y - 0.1, z: -0.3 },
     orientation: { pitch: 0, yaw: 0, roll: 0 },
   })
+  await remote('set_transform', {
+    device: 'headset',
+    position: head,
+    orientation: { yaw: 0, pitch: 0, roll: 0 },
+  })
   await wait(340)
   await checkBeam('hand-off-panel')
   await remote('select', { device: 'hand-right' })
   await state('idle')
   await remote('set_input_mode', { mode: 'controller' })
+  await remote('set_transform', {
+    device: 'controller-right',
+    position: { x: 0, y: head.y - 0.09, z: -0.3 },
+    orientation: { pitch: 0, yaw: 0, roll: 0 },
+  })
   await wait(350)
   await select()
   await snap('xr-pet')
   console.log('模拟控制器选中后', await page.locator('body').getAttribute('data-action'))
   await state('pet')
-  // 默认视角下左上菜单的各按钮中心。
   async function aimAt(index) {
-    await page.evaluate((i) => {
-      const d = deviceSim
-      const [x, y] = { 0: [-0.407, 0.273], 2: [-0.407, 0.175], 5: [-0.219, 0.126] }[i]
-      d.controllers.right.position.set(x, d.position.y + y, -0.3)
-    }, index)
+    await aim({ 0: 'feed', 2: 'hold', 5: 'end' }[index], 'controller-right')
     await wait(170)
     await select()
   }

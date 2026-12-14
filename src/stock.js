@@ -1,3 +1,4 @@
+import { onPlatform } from './platform'
 import { foods } from './food'
 import { v } from './shapes'
 
@@ -45,7 +46,7 @@ export function stock({ pantry, world, home, ride, soil, bowl }) {
     if (
       y < -0.75 ||
       y > 3.2 ||
-      (x / (4.45 - margin)) ** 2 + ((z - 0.207) / (3.85 - margin)) ** 2 > 1 ||
+      !onPlatform(x, z, margin) ||
       Math.hypot(src.x - x, src.z - z) < 0.29
     )
       return false

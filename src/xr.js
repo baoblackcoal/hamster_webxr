@@ -3,6 +3,7 @@ import { $, panel, updateAudio } from './ui'
 import { audio, toggle } from './audio'
 import { serving, foods } from './food'
 import { xrMenu } from './xr-menu'
+import { platform, statusHeight } from './platform'
 import { feeding } from './xr-food'
 import { group, texture, v, add } from './shapes'
 import { createHand } from './xr-hand'
@@ -70,10 +71,11 @@ export function initXR({ scene, world, renderer, env, game, person, pet, resize 
   ring.visible = false
   let invited = null
   const status = label(world, '', 5.25, 0.65)
+  status.name = 'care-status'
   status.visible = false
   status.material.depthTest = true
   status.renderOrder = 10
-  status.position.set(0, 3.99, -0.5)
+  status.position.set(0, statusHeight, platform.centerZ)
   const statusMaps = new Map()
   let notice = '',
     expires = 0
@@ -120,7 +122,7 @@ export function initXR({ scene, world, renderer, env, game, person, pet, resize 
   const hint = label(cursor, '看向桌面，捏合放置', 0.34, 0.046)
   hint.position.y = 0.075
   cursor.visible = false
-  const board = xrMenu(scene)
+  const board = xrMenu(scene, world)
   const menu = board.panel
   let grab = null
   const dragRay = new T.Raycaster()
@@ -139,7 +141,7 @@ export function initXR({ scene, world, renderer, env, game, person, pet, resize 
     const halfWidth = (2.625 * world.scale.x) / menu.scale.x
     const halfHeight = (0.325 * world.scale.y) / menu.scale.y
     for (const x of [0, 3.1, -3.1]) {
-      projected.set(x, 3.99, -0.5)
+      projected.set(x, status.position.y, status.position.z)
       menu.worldToLocal(world.localToWorld(projected))
       const t = menuEye.z / (menuEye.z - projected.z)
       if (t <= 0) break
@@ -246,7 +248,7 @@ export function initXR({ scene, world, renderer, env, game, person, pet, resize 
       world.visible = placed = menu.visible = status.visible = true
       cursor.visible = false
       game.reset()
-      message(input.hand ? '掌心朝上摊开，邀请栗子上手' : '瞄准栗子，按扳机轻抚', 2200)
+      message(input.hand ? '抬头看菜单，掌心朝上邀请栗子' : '抬头看菜单，瞄准栗子轻抚', 3000)
       return
     }
     if (grab || board.moving) return
@@ -268,6 +270,7 @@ export function initXR({ scene, world, renderer, env, game, person, pet, resize 
     }
     if (stateHolds(input) && !action) action = 'hold'
     if (action === 'reposition') {
+      board.reset()
       invited = null
       ring.visible = false
       food.clear()

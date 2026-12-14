@@ -87,24 +87,41 @@ export function flower(p, x, y, z, size, petal = 0xfff7d8) {
   ball(g, 0xffb331, 0, 0, 0.14, 0.41, 0.41, 0.22)
   return g
 }
+// 用壳面的经线画条纹，窄端随曲面一起收束，指甲贴近时没有悬在空中的装饰线。
+const seedMap = texture(512, 256, (c, w, h) => {
+  c.fillStyle = '#543631'
+  c.fillRect(0, 0, w, h)
+  for (let i = 0; i < 2; i++) {
+    const mid = (i + 0.5) * w * 0.5
+    for (const j of sides) {
+      for (const [at, span, color] of [
+        [43, 13, '#986143'],
+        [43, 8, '#e8c592'],
+        [9, 2, '#9f6946'],
+        [78, 5, '#b57e53'],
+      ]) {
+        c.fillStyle = color
+        c.fillRect(mid + at * j - span / 2, 0, span, h)
+      }
+    }
+  }
+  for (let i = 0; i < 320; i++) {
+    c.fillStyle = i % 2 ? '#ffe2ad12' : '#260b081c'
+    c.fillRect((i * 137) % w, ((i * 37) % h) - 90, 0.8, 130)
+  }
+})
+const seedMat = new T.MeshStandardMaterial({ map: seedMap, roughness: 0.49 })
+const shell = new T.SphereGeometry(1, 32, 24)
+const points = shell.attributes.position
+for (let i = 0; i < points.count; i++)
+  points.setX(i, points.getX(i) * (0.95 - points.getY(i) * 0.26))
+shell.computeVertexNormals()
 export function seed(p, x = 0, y = 0, z = 0, s = 1) {
   const root = group(p, x, y, z)
   root.scale.setScalar(s)
-  const geo = new T.SphereGeometry(1, 20, 16),
-    a = geo.attributes.position
-  for (let i = 0; i < a.count; i++) a.setX(i, a.getX(i) * (0.95 - a.getY(i) * 0.26))
-  const m = mesh(root, geo, 0x51352a)
+  const m = mesh(root, shell, seedMat)
+  m.name = 'seed-shell'
   m.scale.set(0.119, 0.214, 0.078)
-  for (const j of sides)
-    line(
-      root,
-      0xeaca95,
-      0.01,
-      [0, 0.202, 0.025],
-      [j * 0.046, 0.08, 0.066],
-      [j * 0.058, -0.057, 0.069],
-      [j * 0.03, -0.178, 0.04],
-    )
   return root
 }
 export const glow = new T.MeshBasicMaterial({ color: 0xffffff })

@@ -34,6 +34,16 @@ async function aim(x, y) {
   })
   await delay(180)
 }
+// 这里没有场景访问权限，用默认平视放置点、面板朝向和按钮间距计算模拟器瞄准点。
+async function menuAim(col, row, device = right) {
+  const dy = 1.24 - 0.17,
+    dz = 0.68 - 0.207 * 0.062
+  const up = ((0.059 - 0.049 * row) * 1.5) / Math.hypot(dy, dz)
+  const target = { x: 0.094 * col * 1.5, y: originY + 1.6 + dy + dz * up, z: -dz + dy * up }
+  await invoke('xr_set_transform', { device, position: { x: 0.16, y: originY + 1.66, z: -0.26 } })
+  await invoke('xr_look_at', { device, target })
+  await delay(200)
+}
 const select = (device = right) => invoke('xr_select', { device, duration: 0.15 })
 
 async function run() {
@@ -75,9 +85,7 @@ async function run() {
     [3, 'wheel', 2350],
     [4, 'sleep', 3350],
   ]) {
-    await aim(
-      ...{ 0: [-0.407, 1.873], 2: [-0.407, 1.775], 3: [-0.313, 1.775], 4: [-0.219, 1.824] }[index],
-    )
+    await menuAim(...{ 0: [-1, 0], 2: [-1, 2], 3: [0, 2], 4: [1, 1] }[index])
     await select()
     await delay(ms)
     await screenshot(name)
@@ -95,9 +103,18 @@ async function run() {
     })
   await invoke('xr_set_input_mode', { mode: 'hand' })
   await invoke('xr_set_hand_pose', { device: hand, poseId: 'point' })
-  await move(-0.407, 1.775, -0.34)
+  await menuAim(-1, 2, hand)
+  await invoke('xr_look_at', {
+    device: 'headset',
+    target: { x: 0, y: position.y + 1.07, z: -0.667 },
+  })
   await delay(350)
   await screenshot('hand-ray')
+  await invoke('xr_set_transform', {
+    device: 'headset',
+    position,
+    orientation: { pitch: 0, yaw: 0, roll: 0 },
+  })
   await select(hand)
   await delay(1850)
   await screenshot('pinch')
@@ -110,7 +127,7 @@ async function run() {
   await delay(1800)
   await screenshot('finger')
   await invoke('xr_set_input_mode', { mode: 'controller' })
-  await aim(-0.219, 1.726)
+  await menuAim(1, 3)
   try {
     await select()
   } catch (error) {

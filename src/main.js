@@ -1,4 +1,6 @@
+import { feedingSide } from './pouches'
 import * as T from 'three'
+import { illuminate } from './light'
 import { group, v } from './shapes'
 import { serving } from './food'
 import { room } from './room'
@@ -17,23 +19,21 @@ const renderer = new T.WebGLRenderer({
 renderer.shadowMap.enabled = true
 renderer.shadowMap.type = T.PCFShadowMap
 renderer.xr.enabled = true
+// 网页全景拉远后增加深度精度，进入头显时保留厘米级近距离手部追踪视野。
+for (const [event, near] of [
+  ['sessionstart', 0.01],
+  ['sessionend', 0.5],
+]) {
+  renderer.xr.addEventListener(event, () => {
+    camera.near = near
+    camera.updateProjectionMatrix()
+  })
+}
 const scene = new T.Scene(),
-  camera = new T.PerspectiveCamera(27, 1, 0.01, 100)
+  camera = new T.PerspectiveCamera(27, 1, 0.5, 100)
 const world = group(scene)
 // 放置小屋前也需要照亮手部模型。
-scene.add(new T.HemisphereLight(0xfff7ec, 0xffd2bc, 2.018))
-const key = new T.DirectionalLight(0xfff0da, 2.065)
-key.position.set(-4, 8, 5)
-key.castShadow = true
-key.shadow.mapSize.set(1536, 1536)
-Object.assign(key.shadow.camera, { left: -7, right: 7, top: 7, bottom: -7, near: 0.1, far: 30 })
-key.shadow.normalBias = 0.014
-key.shadow.bias = -0.00037
-key.shadow.radius = 4
-scene.add(key, key.target)
-const rim = new T.DirectionalLight(0xffebbe, 2.611)
-rim.position.set(3, 4, -6)
-scene.add(rim, rim.target)
+illuminate(scene)
 const env = room(world),
   person = keeper(world),
   pet = hamster(world)
@@ -43,7 +43,20 @@ let yaw = 0,
   zoom = 1,
   aspect = 1,
   mobile = false
+let overview = false
+function setOverview(on) {
+  overview = on
+  const button = $('overview')
+  button.setAttribute('aria-pressed', on)
+  button.title = button.ariaLabel = on ? '回到栗子身边' : '查看整个活动台'
+}
+$('overview').onclick = () => {
+  const next = !overview
+  reset()
+  setOverview(next)
+}
 function reset() {
+  setOverview(false)
   yaw = 0
   pitch = 0.181
   zoom = 1
@@ -62,20 +75,32 @@ function resize() {
 resize()
 window.addEventListener('resize', resize)
 let widen = 0,
-  bedside = 0
+  bedside = 0,
+  panorama = 0
 function view() {
   const height = 5.41 * Math.max(1, Math.pow(1.49 / aspect, 0.59))
-  const dist = ((1 + 0.38 * widen) * height) / (2 * Math.tan((27 * Math.PI) / 360)) / zoom
+  const span = T.MathUtils.lerp(
+    (1 + 0.49 * widen) * height,
+    Math.max(10.4, 14.75 / aspect),
+    panorama,
+  )
+  const dist = span / (2 * Math.tan((27 * Math.PI) / 360)) / zoom
+  const elevation = T.MathUtils.lerp(
+    pitch + 0.072 * widen,
+    Math.min(1.1, pitch + 0.31 + 0.12 * Math.max(0, 1 - aspect)),
+    panorama,
+  )
   const target = v(0, 1.216 - 1.22 * widen + (height - 5.4) * 0.122, 0)
   target.x = env.home.position.x * bedside * 0.82
-  target.z = -0.92 * bedside
+  target.z = -0.92 * bedside + 0.85 * widen
+  target.lerp(v(0, 0.26, 1.42), panorama)
   camera.position
     .set(
-      Math.sin(yaw) * Math.cos(pitch + 0.064 * widen),
-      Math.sin(pitch + 0.064 * widen),
-      Math.cos(yaw) * Math.cos(pitch + 0.064 * widen),
+      Math.sin(yaw) * Math.cos(elevation),
+      Math.sin(elevation),
+      Math.cos(yaw) * Math.cos(elevation),
     )
-    .multiplyScalar(dist * (1 - 0.2 * bedside))
+    .multiplyScalar(dist * (1 - 0.2 * bedside * (1 - panorama)))
     .add(target)
   camera.lookAt(target)
   camera.updateMatrixWorld()
@@ -85,14 +110,16 @@ function view() {
   env.home.position.x = 3.94 - fit * 0.676
   const pos = pet.head
     .getWorldPosition(v())
-    .add(v(0.422, 1.117 + 0.034 * Math.sin(performance.now() / 391), 0))
+    .add(v(0.422, 1.117 + 0.39 * panorama + 0.034 * Math.sin(performance.now() / 391), 0))
     .project(camera)
   $('bubble').style.transform =
     'translate(-50%,-50%) translate(' +
     ((pos.x + 1) * innerWidth) / 2 +
     'px,' +
     ((1 - pos.y) * innerHeight) / 2 +
-    'px)'
+    'px) scale(' +
+    (1 - 0.33 * panorama) +
+    ')'
 }
 const preview = serving(world)
 const matPlane = new T.Plane(v(0, 1, 0), 0)
@@ -102,14 +129,18 @@ function dragFood(e, drop = false) {
   const id = drag.item.id
   if (drop) {
     preview.show(null)
-    if (hits(pet.root)) game.act(id, true)
+    const hit = hits(pet.root)
+    if (hit) game.act(id, true, null, feedingSide(pet, hit.point))
     else if (point) game.supplies.place(point)
     game.supplies.release()
     document.body.dataset.pickup = ''
   } else if (point) {
     document.body.dataset.pickup = id
-    if (hits(pet.root)) pet.mouth.getWorldPosition(preview.position)
-    else preview.position.copy(point).y = 0.35
+    const hit = hits(pet.root)
+    if (hit) {
+      pet.mouth.getWorldPosition(preview.position)
+      if (id === 'feed') preview.position.lerp(hit.point, 0.45)
+    } else preview.position.copy(point).y = 0.35
     preview.scale.setScalar(id === 'feed' ? 1.2 : 1.77)
     preview.show(id)
   }
@@ -265,7 +296,9 @@ renderer.setAnimationLoop((now, frame) => {
   const dt = Math.min(0.1, Math.max(0, (now - last) / 1000))
   last = now
   const state = game.update(dt, !!frame, mobile && !frame)
-  const wide = state.mode === 'hold' && (!state.onHand || state.lift < 0.94)
+  panorama = T.MathUtils.damp(panorama, overview ? 1 : 0, 6.5, dt)
+  const wide =
+    state.mode === 'roam' || (state.mode === 'hold' && (!state.onHand || state.lift < 0.94))
   widen = T.MathUtils.damp(widen, wide ? 1 : 0, 4.5, dt)
   bedside = T.MathUtils.damp(
     bedside,

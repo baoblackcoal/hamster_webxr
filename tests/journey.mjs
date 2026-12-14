@@ -1,4 +1,5 @@
 import { Group, Vector3 } from 'three'
+import { onPlatform, front } from '../src/platform.js'
 import { nest } from '../src/nest.js'
 import assert from 'node:assert/strict'
 import { journey } from '../src/journey.js'
@@ -21,7 +22,13 @@ for (const fps of [10, 24, 60, 90]) {
       back = 0
     for (let i = 0; i < 20 * fps; i++) {
       const { phase, pos, age, done } = path.update(1 / fps, !!hand, hand, cancel, false)
-      if (phase !== history.at(-1)) history.push(phase)
+      if (phase !== history.at(-1)) {
+        if (phase === 'down')
+          assert(onPlatform(pos.x, pos.z) && pos.z > front - 0.7, '应该在新垫边起跳')
+        if (phase === 'floor' || phase === 'up')
+          assert(!onPlatform(pos.x, pos.z), '落地步行及跳回的起点应在垫外')
+        history.push(phase)
+      }
       if (phase === 'palm' && age > 1) cancel = true
       if (phase === 'floor' || (phase === 'onto' && age === 0)) ground += pos.distanceTo(last)
       if (phase === 'back' || (phase === 'up' && age === 0)) back += pos.distanceTo(last)

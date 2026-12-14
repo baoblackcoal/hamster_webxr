@@ -150,3 +150,43 @@ Chrome 和 IWER 在[正式站点](https://lizi-hamster.pages.dev/)复测通过�
 进食声用 Web Audio 分层合成。Chrome 离线渲染三段试听并验证有信号、没有削波。声响的听感和实体头显手势仍需以真机为准。
 
 [部署记录](https://c1df5327.lizi-hamster.pages.dev/)对应固定站点脚本 `index-DhBizePa.js`。调整了蝴蝶低飞、转向和逃离的路径，让它从栗子前爪前方飞过。实测截图见[扑蝶](design/life/garden-chase.jpg)、[土盆](design/life/garden-dig.jpg)、[窝内进食](design/life/garden-snack.jpg)和[生气表情](design/iwer/garden-angry.jpg)。
+
+## 奶白杏斑造型与活动台扩建
+
+- 按[方案 B](design/lizi-concepts/lizi-b-mochi.png)制作实时模型，以饱满圆脸、奶白额纹、杏色耳斑和背斑、额顶白色呆毛、大眼睛和细密绒毛为重点。保留单侧颊囊、触摸、进食、刨土和情绪动作。
+- 以当前椭圆形垫面为基准，将面积扩大到 2 倍，宽和深同时乘以 √2。保持栗子、手掌和道具原有物理尺度，扩展自主探索、食物摆放和垫边跳跃路线。
+- 在网页与 IWER 中检查远近观感、碰触与喂食、新旧区域的操作、跳上掌心和回程、睡屋与跑轮。完成后发布到固定域名并复测。
+
+### 实现与复测记录
+
+[固定站点](https://lizi-hamster.pages.dev/)已更新到[本次部署](https://947a485f.lizi-hamster.pages.dev/)，核对脚本为 `index-BTSuiI4U.js`。Chrome 实测面积为上一版的 2 倍，桌面和手机尺寸均能切换到[活动台全景](design/mochi-panorama.jpg)。已验证胡萝卜拖放到扩展区、[单侧鼓腮](design/mochi-pouch.jpg)和[掌心哄睡](design/mochi-sleep.jpg)。
+
+IWER 测得垫面宽 78.0 厘米、深 67.5 厘米。线上已验证水杯移动到扩展区后再次捏取、双手喂食、[掌心睡醒](design/iwer/mochi-sleep.png)和回程。四种食物吃完后约 5 秒补回。本地通过 20 组掌心往返、12 组睡屋路线和模拟头显移动、下蹲测试。尚未在实体头显上验证。
+
+## D 档鼓腮与全身精修
+
+- 按[四宫格右下角 D](design/lizi-concepts/lizi-cheeks.png)校准眼距、耳位、口鼻、额纹、身形、绒毛、手臂、脚掌、脚趾和指甲。嗑瓜子时双爪向内收拢，指尖贴住瓜子。
+- 按实际藏粮量逐渐充盈左右颊囊，达到 D 后封顶。保留回窝取食、掌上喂食和自主藏粮。
+- 用 Chrome 对照相同正面视角下的全身和特写，测量关键比例，复测连续喂食、窝内进食和 IWER 手部交互，保留截图和实测差异。
+
+### D 档对照结果
+
+[正式站点](https://lizi-hamster.pages.dev/)已更新到[本次部署](https://355c5431.lizi-hamster.pages.dev/)，脚本为 `index-OpPJYlWg.js`。Chrome 在固定正交视角下输出[全身并排对照](design/lizi-d/d-front.png)、[前爪](design/lizi-d/d-paws.png)、[后脚](design/lizi-d/d-feet.png)和[侧面](design/lizi-d/d-side.png)。按每格 627 像素宽估读，参考图满颊约宽 551 像素，模型网格投影为 550 像素。眼距均约 152 像素。模型有 8 枚前爪指甲和 10 枚后脚趾甲。实时绒毛、眼睛反光和指节阴影仍与设定图有差别。
+
+[四档渲染](design/lizi-d/d-sequence.png)实测脸宽依次为 342、411、481 和 550 像素。正式站连续喂食验证了第三颗达到上限、第四颗直接吃完、回窝取出一颗后回到第二档。实测见[网页喂食](design/mochi-pouch.jpg)。固定姿态测试验证了[满颊趴睡](design/lizi-d/d-nap.png)和跑动时下颌网格没有穿过水平面。IWER 通过捏取喂食、掌上哄睡、土盆、跑轮和退出会话测试，尚未验证实体头显。
+
+## MR 菜单上移
+
+将照护菜单中心放在活动台几何中心的正上方，初始高度取栗子站高的约 10 倍。每次放置活动台时确定朝向，转头和走动不改变菜单位置。保留射线点选、近触和捏住标题移动。用 IWER 检查高度、抬头操作、拖动、下蹲与移位后的新位置。
+
+动作与心情提示条居中放在台面上方约 5 个站高。保留朝向观察者和避让菜单的逻辑，睡眠、情绪小标记继续跟随栗子。
+
+[固定站点](https://lizi-hamster.pages.dev/)已更新至[本次部署](https://e14ecc67.lizi-hamster.pages.dev/)，线上脚本为 `index-BrGT6pKz.js`。IWER 实测菜单中心高出台面约 1.24 米，文字高出约 0.62 米。菜单首次面向观察者，按放置距离调整大小，随后保持固定。已测试抬头查看、手柄和手指射线、近触、远距离拖动、松手固定、重新放置与下蹲。参见[全景](design/iwer/menu-heights.png)和[指向菜单](design/iwer/menu-aim.png)。本次未使用实体头显。
+
+## 瓜子入嘴与分侧藏粮
+
+- 嗑瓜子时只动嘴和前爪。瓜子送入嘴角并消失后，才让对应一侧的颊囊平滑鼓起，保留另一侧原有大小。
+- 网页拖动和 MR 指尖根据瓜子相对嘴部的位置判断左右。居中喂食时栗子自行选择一侧。保留三颗达到 D 档，回窝取出或埋藏时只缩小实际取出的一侧。
+- 从同一镜头、相同时间点截取修改前后画面，对照嗑咬、入嘴和藏好，验证左、右连续喂食和中途打断。
+
+[正式站点](https://lizi-hamster.pages.dev/)已更新至[本次部署](https://3cd36e0e.lizi-hamster.pages.dev/)，脚本为 `index-VJx6oLEc.js`。与上一版 `index-BrGT6pKz.js` 的[同一时刻截图对比](design/lizi-d/tuck-comparison.png)中，直接喂第一颗后 1.59 秒、1.92 秒时，左右权重均为零。2.70 秒时，只有选中一侧达到 2/3。已验证瓜子入嘴前后打断的不同结果、第三颗满囊、第四颗直接吃掉和回窝取出一颗。IWER 模拟器验证右侧喂食后，再从掌心左侧喂食时右侧不变。实体头显尚未验证。

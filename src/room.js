@@ -1,3 +1,4 @@
+import { platform } from './platform'
 import { garden, soilBath } from './garden'
 import { portion } from './food'
 import * as T from 'three'
@@ -205,10 +206,11 @@ export function room(world) {
   const cloth = texture(1024, 1024, (ctx, w, h) => {
     ctx.fillStyle = '#fff1cd'
     ctx.fillRect(0, 0, w, h)
-    for (let i = 0; i < 20; i++) {
+    for (let i = 0; i < 22; i++) {
       ctx.fillStyle = '#ff996c45'
-      ctx.fillRect(0, i * 64, w, 32)
-      ctx.fillRect(i * 64, 0, 32, h)
+      const period = w / 22
+      ctx.fillRect(0, i * period, w, period / 2)
+      ctx.fillRect(i * period, 0, period / 2, h)
     }
     ctx.strokeStyle = '#fff8e6'
     ctx.lineWidth = 5
@@ -217,18 +219,21 @@ export function room(world) {
     ctx.arc(512, 512, 491, 0, PI * 2)
     ctx.stroke()
   })
-  const rug = cyl(world, 0xf39b60, 0, -0.016, 0.207, 3.145, 0.039)
-  rug.scale.set(Math.SQRT2, 1, 0.866 * Math.SQRT2)
+  const { centerZ, radiusX, radiusZ, topInset } = platform
+  const rug = cyl(world, 0xf39b60, 0, -0.016, centerZ, 1, 0.039)
+  rug.name = 'platform'
+  rug.scale.set(radiusX, 1, radiusZ)
   const top = mesh(
     world,
-    new T.CircleGeometry(3.123, 100),
+    new T.CircleGeometry(1, 128),
     new T.MeshStandardMaterial({ map: cloth }),
     0,
     0.005,
-    0.207,
+    centerZ,
   )
+  top.name = 'plaid'
   top.rotation.x = -PI / 2
-  top.scale.set(Math.SQRT2, 0.866 * Math.SQRT2, 1)
+  top.scale.set(radiusX * topInset, radiusZ * topInset, 1)
   top.castShadow = false
   const fixed = group(world)
   const home = cottage(world),

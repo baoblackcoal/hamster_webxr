@@ -6,12 +6,25 @@ const skin = 0xffc29a,
   cocoa = 0x54271a,
   leaf = 0x84bba0,
   vanilla = 0xfff4d6
-function sleeve(p, a, b, r, c) {
-  const mid = a.clone().lerp(b, 0.5)
-  const g = group(p, ...mid.toArray())
-  g.quaternion.setFromUnitVectors(v(0, 1, 0), b.clone().sub(a).normalize())
-  mesh(g, new T.CapsuleGeometry(r, a.distanceTo(b), 8, 24), c)
-  return g
+// 全景和捧起时能看到整条袖子。让两段袖子始终连接肩、肘和随手移动的袖口。
+function sleeve(parent, r) {
+  const part = mesh(parent, new T.CapsuleGeometry(r, 1, 8, 24), leaf)
+  const points = part.geometry.attributes.position
+  const original = points.array.slice()
+  const axis = v(0, 1, 0),
+    delta = v()
+  return (a, b) => {
+    delta.subVectors(b, a)
+    const extra = 0.5 * (delta.length() - 1)
+    for (let i = 0; i < points.count; i++) {
+      const y = original[3 * i + 1]
+      points.setY(i, y + Math.sign(y) * extra)
+    }
+    points.needsUpdate = true
+    part.geometry.computeBoundingSphere()
+    part.quaternion.setFromUnitVectors(axis, delta.normalize())
+    part.position.lerpVectors(a, b, 0.5)
+  }
 }
 export function keeper(parent) {
   const g = group(parent),
@@ -101,13 +114,16 @@ export function keeper(parent) {
   }
   const pin = flower(face, -1.119, 0.681, 1.285, 0.313, 0xffe389)
   pin.rotation.y = -0.57
-  sleeve(g, v(-4.16, -0.08, -2.47), v(-4.39, 0.384, -0.37), 0.597, leaf)
+  const upper = sleeve(g, 0.55),
+    fore = sleeve(g, 0.458)
+  const shoulder = v(-4.07, 0.38, -2.41),
+    elbow = v(),
+    wrist = v()
   // 右手局部坐标沿 X 轴伸向仓鼠，手腕与袖口一起移动。
   const arm = group(g),
     palm = group(arm)
   const cuff = group(arm, -0.961, 0.042, 0)
-  const fabric = mesh(cuff, new T.CapsuleGeometry(0.458, 3.21, 10, 32), leaf, -1.747, 0, 0)
-  fabric.rotation.z = PI / 2
+
   for (let i = 0; i < 12; i++) {
     const band = ball(
       cuff,
@@ -164,6 +180,10 @@ export function keeper(parent) {
     if (stroking) arm.position.y -= 0.107 * mix
     if (holding) arm.position.y += 0.081 * mix
     palm.rotation.x = holding ? -PI * mix : 0
+    wrist.set(-1.17, 0.042, 0).applyQuaternion(arm.quaternion).add(arm.position)
+    elbow.set(-5.24, 0.469, Math.max(-0.32, wrist.z * 0.88 - 0.45))
+    upper(shoulder, elbow)
+    fore(elbow, wrist)
     for (let i = 0; i < 4; i++) {
       digits[i].rotation.z = -0.195 * (1 - mix) - mix * (holding ? 0.324 : !i ? 0.082 : 0.53)
       digits[i].scale.x = 1 - (holding || i === 0 ? 0 : mix * 0.46)

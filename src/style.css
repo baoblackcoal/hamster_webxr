@@ -36,6 +36,7 @@ button {
 }
 header,
 nav,
+#overview,
 #reset,
 #caption,
 #bubble {
@@ -44,7 +45,7 @@ nav,
 body.immersive {
   background: none;
 }
-body.immersive :is(header, nav, #reset, #caption, #bubble) {
+body.immersive :is(header, nav, #overview, #reset, #caption, #bubble) {
   display: none !important;
 }
 header {
@@ -159,10 +160,18 @@ nav button[aria-pressed='true'] {
 button:active {
   transform: scale(0.955);
 }
+#overview,
 #reset {
   position: fixed;
   bottom: calc(4vh + 24px);
   right: 3%;
+}
+#overview {
+  left: 3%;
+  right: auto;
+}
+#overview[aria-pressed='true'] {
+  background: #ffe2a5;
 }
 #bubble,
 #caption {
@@ -306,6 +315,7 @@ dialog p {
     bottom: 112px;
     font-size: 13px;
   }
+  #overview,
   #reset {
     bottom: 118px;
   }
@@ -343,6 +353,7 @@ dialog p {
   #caption {
     bottom: 73px;
   }
+  #overview,
   #reset {
     bottom: 16px;
   }
