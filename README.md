@@ -6,7 +6,11 @@
 
 [D 图与新版 3D 全身对照](design/lizi-d/d-front.png) · [四档鼓腮](design/lizi-d/d-sequence.png) · [前爪握瓜子](design/lizi-d/d-paws.png) · [后脚和趾甲](design/lizi-d/d-feet.png) · [早期版本动作演示](design/lizi.mp4)
 
-![网页实拍](design/web.jpg)
+![栗子合爪歪头听动静](design/lizi-concepts/lookout-web.jpg)
+
+栗子的头身比例和迎人动作采用[十六宫格第三行 C 组](design/lizi-concepts/lookout.png)。[参考图与实机渲染对照](design/lizi-concepts/lookout-comparison.png)展示了踮脚合爪、左右歪头和仰望四个姿势。
+
+初次打开网页、从全景切回近景或把鼠标移到栗子身边时，它会停下来听动静。在 MR 中，放好活动台或退后几步再靠近也能看到这套动作。栗子只在发呆、散步和嗅闻时观望，吃饭和睡觉时不会被打断。
 
 ## 玩法
 

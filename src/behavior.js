@@ -4,7 +4,7 @@ import { nest } from './nest'
 import { Vector3, MathUtils } from 'three'
 import { stock } from './stock'
 import { journey } from './journey'
-import { routine, palmActivity } from './habits'
+import { routine, palmActivity, lookAround, lookoutDuration } from './habits'
 import { track } from './room'
 import { active, $ } from './ui'
 import { foods } from './food'
@@ -95,6 +95,11 @@ export function behavior(pet, person, env) {
     care = '',
     careAt = 0
   const seeds = []
+  let noticedAt = -Infinity
+  function approach() {
+    if (ending || supplies.held || mood.angry || flowers.swooping || clock - noticedAt < 5) return
+    if (['idle', 'roam', 'sniff'].includes(mode)) noticedAt = clock
+  }
   let loads = pouchLoads(seeds)
   // 以入嘴或取出的瞬间为准记账。换动作只会中断手势，已入嘴的瓜子仍留在原侧。
   function transfer(side, duration) {
@@ -113,6 +118,7 @@ export function behavior(pet, person, env) {
     startPouch = seeds.length
   }
   function enter(id, natural = false, start = null) {
+    noticedAt = -Infinity
     supplies?.finish()
     if (id !== 'feed') supplies?.cancel()
     care = ''
@@ -211,13 +217,15 @@ export function behavior(pet, person, env) {
   enter('idle')
   function update(dt, isXR, mobile) {
     clock += dt
-    elapsed += dt
+    // 观望期间停在当前位置。接到喂食、抚摸等指令时立即让出控制权。
+    const watching = !ending && clock - noticedAt < lookoutDuration
+    if (!watching) elapsed += dt
     attention = Math.max(0, attention - dt)
     const t = clock,
       u = elapsed,
       s = (a, b) => smooth(u, a, b)
     if (dt > 0) {
-      const play = mode === 'idle' && !ending && mood.playful && !supplies.held
+      const play = mode === 'idle' && !watching && !ending && mood.playful && !supplies.held
       const leap = flowers.update(clock, dt, play)
       if (leap) {
         enter('chase', true)
@@ -574,6 +582,12 @@ export function behavior(pet, person, env) {
       icon = ''
     }
     if (mode === 'hold' && ending) supplies.finish()
+    if (watching) {
+      stage = lookAround(clock - noticedAt, pose)
+      angle += Math.atan2(-Math.sin(angle), Math.cos(angle)) * pose.lookout
+      icon = ''
+      msg = stage === 'up' ? '是你呀！' : '竖起耳朵，听听谁来了'
+    }
     soil.update(dt, pose.soil ? pose.dig : 0)
     if (soil.filling) msg = '添上蓬松的新土啦'
     const feeling = mood.tick(dt, pose)
@@ -635,6 +649,7 @@ export function behavior(pet, person, env) {
     }
     return {
       mode,
+      lookout: pose.lookout || 0,
       reach,
       lift: pose.lift || 0,
       snack: snack && meal,
@@ -684,6 +699,7 @@ export function behavior(pet, person, env) {
       return supplies
     },
     interest,
+    approach,
     update,
     hand(point) {
       contact = point?.clone() || null

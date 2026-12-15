@@ -98,14 +98,25 @@ export function forepaw(parent, j) {
 export function hindpaw(parent, j) {
   const foot = group(parent)
   foot.name = 'foot'
-  coat(foot, 'ankle', 0, 0.057, -0.086, 0.139, 0.118, 0.16)
-  ball(foot, skin, 0, 0.011, 0, 0.113, 0.062, 0.152)
-  ball(foot, 0xf48a85, 0, -0.047, 0.02, 0.068, 0.013, 0.075)
+  // 趾尖留在垫面上，只有脚掌和脚踝绕趾根抬起。
+  const heel = group(foot, 0, 0, 0.097)
+  heel.name = 'heel'
+  const ankle = coat(heel, 'ankle', 0, 0.064, -0.183, 0.128, 0.134, 0.16)
+  const pad = ball(heel, skin, 0, 0.011, -0.097, 0.113, 0.062, 0.152)
+  ball(heel, 0xf48a85, 0, -0.047, -0.077, 0.068, 0.013, 0.075)
+  foot.rise = (amount) => {
+    heel.rotation.x = 1.04 * amount
+    ankle.position.set(-j * 0.014 * amount, 0.091 - 0.095 * amount, -0.183 - 0.196 * amount)
+    ankle.scale.set(0.128 + 0.026 * amount, 0.134 + 0.064 * amount, 0.16 + 0.108 * amount)
+    pad.position.z = -0.097 - 0.041 * amount
+    pad.scale.z = 0.152 + 0.041 * amount
+    pad.scale.x = 0.113 - 0.034 * amount
+  }
   for (let n = -2; n <= 2; n++) {
     const joint = digit(
       foot,
       n * 0.046,
-      -0.012,
+      -0.023,
       0.097 - 0.012 * n * n,
       0.092 * n,
       1.25 - 0.123 * n * n,

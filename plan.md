@@ -183,6 +183,14 @@ IWER 测得垫面宽 78.0 厘米、深 67.5 厘米。线上已验证水杯移动
 
 [固定站点](https://lizi-hamster.pages.dev/)已更新至[本次部署](https://e14ecc67.lizi-hamster.pages.dev/)，线上脚本为 `index-BrGT6pKz.js`。IWER 实测菜单中心高出台面约 1.24 米，文字高出约 0.62 米。菜单首次面向观察者，按放置距离调整大小，随后保持固定。已测试抬头查看、手柄和手指射线、近触、远距离拖动、松手固定、重新放置与下蹲。参见[全景](design/iwer/menu-heights.png)和[指向菜单](design/iwer/menu-aim.png)。本次未使用实体头显。
 
+## C 组踮脚观望和头身比例
+
+- 以[第三行 C 组](design/lizi-concepts/lookout.png)第一帧的空囊站姿为基准。按趾尖到呆毛的高度对齐，收窄腰腹，缩小头部，保留藏粮时两侧独立变化。
+- 网页用初次见面、指针靠近及镜头拉近模拟来人。MR 用放置和头显靠近触发。栗子停下脚步，抬起脚跟、合爪，左右歪头听，再仰头望向前方，落脚后继续之前的活动。
+- 运行 `npm run test:lookout` 检查 Web 和 IWER 模拟器中的触发顺序、脚趾离地高度、合爪、左右转头及交互打断。[对比图](design/lizi-concepts/lookout-comparison.png)上排为参考，下排为 Three.js 实际渲染。运行 `npm run test:tuck` 验证缩小头部后的左右喂食。
+
+[线上版本](https://3a208ead.lizi-hamster.pages.dev/)已在[自定义域名](https://lizi.owonai.top/)验证。正面踮脚时空囊脸宽占站高约 46.6%，头高占约 43.5%。[IWER 模拟器截图](design/iwer/lookout.png)记录了模拟头显靠近时的反应，尚未用实体头显验证。
+
 ## 瓜子入嘴与分侧藏粮
 
 - 嗑瓜子时只动嘴和前爪。瓜子送入嘴角并消失后，才让对应一侧的颊囊平滑鼓起，保留另一侧原有大小。

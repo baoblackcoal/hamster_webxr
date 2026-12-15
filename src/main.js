@@ -54,6 +54,7 @@ $('overview').onclick = () => {
   const next = !overview
   reset()
   setOverview(next)
+  if (!next) game.approach()
 }
 function reset() {
   setOverview(false)
@@ -63,6 +64,11 @@ function reset() {
 }
 controls(game.act, reset)
 game.initStock()
+// 初次见面和重新回到页面。
+game.approach()
+document.addEventListener('visibilitychange', () => {
+  if (!document.hidden && !renderer.xr.isPresenting) game.approach()
+})
 function resize() {
   if (renderer.xr.isPresenting) return
   aspect = innerWidth / innerHeight
@@ -77,7 +83,7 @@ window.addEventListener('resize', resize)
 let widen = 0,
   bedside = 0,
   panorama = 0
-function view() {
+function view(lookout) {
   const height = 5.41 * Math.max(1, Math.pow(1.49 / aspect, 0.59))
   const span = T.MathUtils.lerp(
     (1 + 0.49 * widen) * height,
@@ -105,8 +111,8 @@ function view() {
   camera.lookAt(target)
   camera.updateMatrixWorld()
   const fit = T.MathUtils.clamp((1.4 - aspect) / 0.94, 0, 1)
-  person.neck.position.x = -3.08 + fit * 1.29
-  person.neck.position.y += fit * 0.185
+  person.neck.position.x = -3.08 + fit * 1.29 + 0.21 * lookout
+  person.neck.position.y += fit * 0.185 - 0.12 * lookout
   env.home.position.x = 3.94 - fit * 0.676
   const pos = pet.head
     .getWorldPosition(v())
@@ -189,11 +195,27 @@ const distance = () => {
   const [a, b] = [...pointers.values()]
   return Math.hypot(a.x - b.x, a.y - b.y)
 }
-const scale = (d) => (zoom = T.MathUtils.clamp(zoom * d, 0.85, 1.62))
+function scale(d) {
+  const before = zoom
+  zoom = T.MathUtils.clamp(zoom * d, 0.85, 1.62)
+  if (before < 1.2 && zoom >= 1.2) game.approach()
+}
+let closeToPet = false
+canvas.onpointerleave = () => (closeToPet = false)
 function attract(e) {
   const dx = (e.clientX - innerWidth / 2) / innerHeight
   const dy = e.clientY / innerHeight - 0.49
   if (Math.abs(dx) < 0.375 && Math.abs(dy) < 0.364) game.interest(dx * 3.7, dy * 3.7)
+  const center = pet.head.getWorldPosition(v()).project(camera)
+  const distance = Math.hypot(
+    dx - (center.x * aspect) / 2,
+    e.clientY / innerHeight - (1 - center.y) / 2,
+  )
+  if (distance > 0.34) closeToPet = false
+  if (distance < 0.21 && !closeToPet) {
+    closeToPet = true
+    game.approach()
+  }
 }
 canvas.onpointerdown = (e) => {
   attract(e)
@@ -307,6 +329,6 @@ renderer.setAnimationLoop((now, frame) => {
     dt,
   )
   if (frame) xr.update(frame, state)
-  else view()
+  else view(state.lookout)
   renderer.render(scene, camera)
 })

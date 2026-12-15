@@ -167,7 +167,7 @@ export function keeper(parent) {
       feeding = action === 'feed',
       stroking = action === 'pet'
     const x = holding ? pet.x - 0.12 : pet.x - (feeding ? 1.663 : 0.97)
-    const y = holding ? petY - 0.29 : stroking ? 1.999 + 0.035 * Math.cos(t * 6) : 1.092
+    const y = holding ? petY - 0.29 : stroking ? 1.89 + 0.035 * Math.cos(t * 6) : 1.092
     const z = holding ? pet.z : pet.z + (stroking ? 0.136 + 0.225 * Math.sin(t * 5) : 1.081)
     arm.position.set(
       T.MathUtils.lerp(restX, x, mix),

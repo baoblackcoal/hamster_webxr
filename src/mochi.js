@@ -80,7 +80,7 @@ function field(x, y, z, full) {
     ((a - 0.079) ** 2 / 0.009 + (y + 0.021) ** 2 / 0.0065 + (z - 0.572) ** 2 / 0.009 - 1) * 0.052
   const pouch = full
     ? ((a - 0.55) ** 2 / 0.244 + (y + 0.287) ** 2 / 0.25 + (z - 0.141) ** 2 / 0.345 - 1) * 0.24
-    : ((a - 0.309) ** 2 / 0.116 + (y + 0.156) ** 2 / 0.104 + (z - 0.092) ** 2 / 0.195 - 1) * 0.172
+    : ((a - 0.288) ** 2 / 0.116 + (y + 0.116) ** 2 / 0.095 + (z - 0.092) ** 2 / 0.195 - 1) * 0.172
   const skull = union(cap, jaw, 0.118)
   return union(union(skull, pouch, 0.097), muzzle, 0.029)
 }
@@ -117,9 +117,10 @@ function sample(part, x, y, z) {
   const belly = part === 'body'
   const p = v(x * (1 - 0.13 * y), y, z * (1 - 0.09 * y))
   if (belly) {
-    p.y = y < 0 ? y * (1.42 - 0.42 * y * y) : y
-    p.x *= 1 + 0.077 * gauss((y + 0.62) / 0.315, 0)
-    p.z *= 1 + 0.06 * gauss((y + 0.62) / 0.315, 0)
+    // C 组的胸腔较窄，圆弧从腰侧连续收向足踝。
+    p.y = y < 0 ? y * (1.22 - 0.22 * y * y) : y
+    p.x *= 1 - 0.135 * y
+    p.z *= 1 - 0.055 * y
   }
   return { p, normal: v(x, y * (belly && y < 0 ? 1.22 : 1), z).normalize() }
 }
@@ -141,7 +142,7 @@ export function coat(parent, part, x, y, z, w, h, d) {
       creamTint.multiplyScalar(1 - 0.258 * smooth(b, 0.21, 0.98) - 0.15 * smooth(-b, 0.28, 0.9))
     if (part === 'body')
       creamTint.multiplyScalar(
-        1 - 0.435 * gauss((b - 0.35) / 0.42, 0) - 0.25 * smooth(-b, 0.65, 0.99),
+        1 - 0.27 * gauss((b - 0.35) / 0.42, 0) - 0.18 * smooth(-b, 0.65, 0.99),
       )
     if (part === 'arm') creamTint.lerp(peach, 0.265 * smooth(b, 0.48, 0.99))
     return creamTint

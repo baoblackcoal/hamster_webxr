@@ -11,6 +11,7 @@
     "test:xr": "npm run build && node tests/pointer.mjs && node tests/web.mjs --xr && node tests/hands.mjs && node tests/movement.mjs && node tests/palm.mjs && node tests/nest.mjs",
     "test:tuck": "npm run build && node tests/tuck.mjs",
     "test:portrait": "node tests/portrait.mjs",
+    "test:lookout": "npm run build && node tests/lookout.mjs && node tests/portrait.mjs && node tests/movement.mjs",
     "test:mochi": "npm run build && node tests/mochi.mjs",
     "test:garden": "npm run build && node tests/garden.mjs",
     "test:nest": "npm run build && node tests/nest.mjs",

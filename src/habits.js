@@ -1,6 +1,24 @@
 import { MathUtils } from 'three'
 const smooth = MathUtils.smoothstep
 
+// C 组四拍。先转眼鼻再歪头，左右两次各停一下，最后抬头确认来人。
+export const lookoutDuration = 4.25
+export function lookAround(age, pose) {
+  const s = (a, b) => smooth(age, a, b)
+  const rise = s(0, 0.54) * (1 - s(3.65, lookoutDuration))
+  const pan = (delay) =>
+    -s(0.76 + delay, 1.1 + delay) +
+    2 * s(1.61 + delay, 2.17 + delay) -
+    s(2.63 + delay, 3.08 + delay)
+  const up = s(2.84, 3.32)
+  pose.lookout = rise
+  for (const key of ['low', 'walk', 'sniff']) pose[key] = (pose[key] || 0) * (1 - rise)
+  pose.turn = MathUtils.lerp(pose.turn || 0, 0.19 * pan(0), rise)
+  pose.tilt = MathUtils.lerp(pose.tilt || 0, -0.39 * pan(0.1), rise)
+  pose.gaze = MathUtils.lerp(pose.gaze || 0, -0.17 - 0.24 * up + 0.018 * Math.sin(age * 13), rise)
+  return age < 0.85 ? 'rise' : age < 1.93 ? 'left' : age < 2.94 ? 'right' : 'up'
+}
+
 export function routine() {
   const mix = ['sniff', 'forage', 'wheel', 'dig']
   for (let i = mix.length - 1; i > 0; i--) {

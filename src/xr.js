@@ -156,7 +156,8 @@ export function initXR({ scene, world, renderer, env, game, person, pet, resize 
     }
     status.position.x = 0
   }
-  let movingUntil = 0
+  let movingUntil = 0,
+    viewerNear = false
   const matTop = env.rug.material
   const matBelow = matTop.clone()
   matBelow.transparent = true
@@ -172,6 +173,13 @@ export function initXR({ scene, world, renderer, env, game, person, pet, resize 
     }
     alignStatus()
     status.lookAt(eye)
+    // 世界坐标以米为单位。靠近和退开的距离分开，头部微晃不会反复触发。
+    const distance = eye.distanceTo(world.localToWorld(petCenter.set(0, 1.38, 0)))
+    if (distance > 0.65) viewerNear = false
+    if (!viewerNear && distance < 0.52) {
+      viewerNear = true
+      game.approach()
+    }
     world.worldToLocal(eye)
     // 低于垫面时，避免不透明的底板挡住仓鼠。上表面本身只从上方可见。
     env.rug.material = eye.y >= 0 ? matTop : matBelow
@@ -248,6 +256,8 @@ export function initXR({ scene, world, renderer, env, game, person, pet, resize 
       world.visible = placed = menu.visible = status.visible = true
       cursor.visible = false
       game.reset()
+      viewerNear = false
+      game.approach()
       message(input.hand ? '抬头看菜单，掌心朝上邀请栗子' : '抬头看菜单，瞄准栗子轻抚', 3000)
       return
     }

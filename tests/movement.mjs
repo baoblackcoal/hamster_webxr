@@ -182,6 +182,11 @@ try {
   }
   const start = await inspect()
   checkMenu(start)
+  await page.waitForSelector('body[data-phase="left"]', { timeout: 7000 })
+  await page.waitForSelector('body[data-phase="right"]', { timeout: 7000 })
+  await page.waitForSelector('body[data-phase="up"]', { timeout: 7000 })
+  await page.waitForSelector('body[data-phase=""]', { timeout: 7000 })
+  console.log('放置后踮脚、左顾、右盼、仰望和落脚通过')
   const lookUp = async (report, name) => {
     const [x, y, z] = report.panel.slice(12, 15)
     await remote('look_at', { device: 'headset', target: { x: h.x + x, y: h.y + y, z: h.z + z } })
@@ -259,6 +264,9 @@ try {
     await walk(xyz, id === 'up' ? 22 : 8)
     const report = await photo(id)
     if (id === 'forward') {
+      await page.waitForSelector('body[data-phase="left"]', { timeout: 6500 })
+      await page.screenshot({ path: 'test-output/move-lookout.png' })
+      console.log('头显向前靠近再次触发观望')
       const [x, y, z] = report.buttons[1].position
       await remote('set_transform', {
         device: 'hand-right',
