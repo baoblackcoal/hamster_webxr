@@ -36,12 +36,12 @@ const captions = {
   rest: '在掌心里眯一会儿',
   nap: '蜷起来打个小盹',
 }
-export function palmActivity(seconds, pose) {
+export function palmActivity(seconds, pose, selected = '') {
   const seq = ['smell', 'look', 'wash', 'stretch', 'rest', 'look', 'wash', 'smell', 'nap']
   const i = Math.floor(seconds / 2.85) % seq.length
   const u = seconds % 2.85,
     k = smooth(u, 0, 0.36) * (1 - smooth(u, 2.28, 2.85))
-  const id = seq[i]
+  const id = selected || seq[i]
   pose.tilt = 0.09 * Math.sin(seconds * 2)
   pose.turn = 0.19 * Math.sin(seconds * 1.1)
   if (id === 'smell') {

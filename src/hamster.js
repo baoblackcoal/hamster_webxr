@@ -5,8 +5,9 @@ import { group, ball, line, box, shadow, sides, PI } from './shapes'
 import { coat, earShell, brightEye, cowlick } from './mochi'
 const coffee = 0x552927
 // 以 C 组空囊站姿定头身比，五官、耳朵、颊囊及口部接触点共用头部坐标系。
-const headSize = 0.78
 export function hamster(parent) {
+  const garden = document.body.classList.contains('garden')
+  const headSize = garden ? 0.91 : 0.78
   const pivot = group(parent),
     ground = shadow(pivot, 0, 0.014, 0, 1.88, 1.38, 0.56)
   const root = group(pivot),
@@ -105,6 +106,13 @@ export function hamster(parent) {
       lookout = 0,
       dig = 0,
       angry = 0,
+      wink = 0,
+      ears: earFlick = 0,
+      salute = 0,
+      sway = 0,
+      cover = 0,
+      clap = 0,
+      scratch = 0,
       catchFly = 0,
       soil = false,
       low = 0,
@@ -159,6 +167,11 @@ export function hamster(parent) {
     body.scale.y =
       0.71 + 0.014 * breath + 0.087 * stretch - 0.18 * low - 0.12 * sleep + 0.052 * lookout
     body.scale.z = 0.51 + 0.23 * low
+    if (garden) {
+      body.scale.x = 0.569 + 0.04 * sleep
+      body.scale.y -= 0.057
+      body.scale.z += 0.037
+    }
     body.position.y = body.scale.y + 0.04 + 0.264 * lookout
     body.position.z = -0.09 - 0.17 * low + 0.126 * lookout
     tail.position.set(
@@ -178,13 +191,18 @@ export function hamster(parent) {
         0.022 * wave * (bite + sniff),
       0.137 + 0.36 * low - 0.05 * lookout,
     )
+    if (garden) {
+      head.position.y -= 0.078 * (1 - low) * (1 - sleep) + 0.23 * sleep
+      head.position.z += 0.082 * sleep
+    }
     head.rotation.set(
       gaze + 0.27 * low + 0.42 * sniff + 0.12 * wash - 0.144 * joy + 0.21 * sleep + 0.024 * breath,
       turn,
       tilt + 0.034 * Math.sin(t * 1.9) + 0.112 * joy + (0.32 - 0.215 * pouch) * sleep,
     )
     // 满囊会改变下颌最低点。趴下时顺着掌面压扁软组织，并留出前爪的位置。
-    head.scale.set(headSize, headSize * (1 - 0.13 * sleep * pouch), headSize)
+    const size = headSize * (1 - (garden ? 0.12 : 0) * sleep)
+    head.scale.set(size, size * (1 - 0.13 * sleep * pouch), size)
     if (low > 0 || sleep > 0) {
       const up = new T.Vector3(0, 1, 0).applyQuaternion(head.quaternion.clone().invert())
       up.multiply(head.scale)
@@ -195,14 +213,14 @@ export function hamster(parent) {
         Math.hypot(0.494 * up.x, 0.5 * up.y, 0.587 * up.z)
       head.position.y = Math.max(
         head.position.y,
-        0.03 + T.MathUtils.lerp(0.51 * headSize, bound, pouch),
+        0.03 + T.MathUtils.lerp(0.51 * size, bound, pouch),
       )
     }
     tuft.rotation.z = -0.075 + 0.06 * Math.sin(t * 3) + 0.17 * bounce + 0.15 * jump
     tuft.rotation.x = 0.11 * Math.sin(t * 2.3) + 0.145 * sniff
     nose.position.y = 0.057 + 0.006 * Math.sin(t * 22)
     frown.visible = !!angry && bite < 0.2
-    mouth.visible = (bite > 0.1 && press < 0.36) || joy > 0.3 || yawn > 0.12
+    mouth.visible = (bite > 0.1 && press < 0.36) || (!garden && joy > 0.3) || yawn > 0.12
     mouth.scale.y = 0.038 + 0.038 * (0.5 + 0.5 * wave) + 0.082 * yawn
     mouth.position.y = -0.105 - 0.062 * yawn
     food.show(foodSize > 0 ? kind : null)
@@ -240,11 +258,12 @@ export function hamster(parent) {
       let j = i * 2 - 1
       brows[i].visible = !!angry && !shut
       smiles[i].visible = !frown.visible && !mouth.visible
-      eyes[i].scale.y = 0.66 - angry * 0.19
+      eyes[i].scale.y = (garden ? 0.746 : 0.66) - angry * 0.19
       eyes[i].rotation.z = j * (0.196 + angry * 0.29)
 
-      eyes[i].visible = !shut
-      closed[i].visible = shut
+      const closedEye = shut || (wink > 0.45 && i === 0)
+      eyes[i].visible = !closedEye
+      closed[i].visible = closedEye
       ears[i].rotation.z =
         j *
         (-0.38 +
@@ -288,10 +307,11 @@ export function hamster(parent) {
             0.057 * low -
             0.14 * catchFly),
         py -
-          0.219 * sleep -
+          (garden ? 0.314 : 0.219) * sleep -
           0.121 * swell * (1 - low) * (1 - wash) * (1 - sleep) +
           0.11 * Math.max(0, -j * Math.cos(stride)) * walk,
-        0.515 +
+        0.515 -
+          (garden ? 0.085 * sleep : 0) +
           0.394 * low +
           0.133 * swell +
           0.125 * sleep +
@@ -300,6 +320,10 @@ export function hamster(parent) {
           j * step * 0.154 * walk +
           0.22 * jump,
       )
+      if (garden && sleep) {
+        paw.position.z -= 0.25 * sleep
+        paw.position.x *= 1 - 0.25 * sleep
+      }
       const grasp =
         kind === 'feed' ? 0.084 : kind === 'water' ? 0.204 : kind === 'cabbage' ? 0.162 : 0.121
       paw.position.lerp(
@@ -330,6 +354,14 @@ export function hamster(parent) {
           lookout,
         )
       }
+      if (cover)
+        paw.position.lerp(
+          new T.Vector3(j * 0.26, head.position.y + 0.04, head.position.z + 0.54),
+          cover,
+        )
+      if (clap) paw.position.lerp(new T.Vector3(j * 0.081, 0.84, 0.56), clap)
+      if (i === 0 && salute) paw.position.lerp(new T.Vector3(-0.6 + sway * 0.133, 1.2, 0.5), salute)
+      if (scratch) paw.position.lerp(new T.Vector3(j * 0.22, 0.59, 1.01), scratch)
       paw.rotation.z = j * (1 - grip) * (1.12 + 0.39 * low - 0.96 * wash)
       paw.rotation.x = 0.38 * (1 - Math.max(grip, wash, catchFly, low))
       paw.grip(grip, lookout ? 0.3 : t * 15)

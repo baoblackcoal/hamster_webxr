@@ -250,6 +250,8 @@ export function garden(world, batch) {
   }
   return {
     insect,
+    blooms,
+    bed,
     update,
     get swooping() {
       return phase === 'swoop'

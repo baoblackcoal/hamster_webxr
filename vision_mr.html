@@ -1,0 +1,172 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover" />
+    <meta name="theme-color" content="#122b34" />
+    <title>微光花园 · 栗子 Vision MR</title>
+    <link rel="icon" href="/logo.svg" />
+    <link rel="stylesheet" href="/src/style.css" />
+    <link rel="stylesheet" href="/src/garden/garden.css" />
+  </head>
+  <body class="garden">
+    <canvas id="stage" aria-label="栗子和饲主的互动场景"></canvas>
+    <header>
+      <h1>
+        <button
+          id="settings"
+          aria-label="收起花园菜单"
+          aria-controls="drawer"
+          aria-expanded="true"
+          title="收起花园菜单"
+        >
+          <svg viewBox="0 0 24 24"><path d="M4 6h16M4 12h16M4 18h10" /></svg>
+          <svg viewBox="0 0 24 24"><path d="m6 6 12 12M18 6 6 18" /></svg>
+        </button>
+      </h1>
+      <div class="tools">
+        <button id="wave" aria-label="招招手" title="招招手">
+          <svg viewBox="0 0 24 24">
+            <path
+              d="M5 15 4 7q1-2 2 0l2 5V4q1-2 2 0l1 7 1-9q1-1 2 0v9l2-7q1-1 2 1l-1 9 3-3q3-1 2 2l-5 7q-5 4-10 0z"
+            />
+          </svg>
+        </button>
+        <button
+          class="round"
+          id="eyes-toggle"
+          aria-label="收起栗子的双眼"
+          aria-controls="binoculars"
+          aria-expanded="true"
+          title="收起栗子的双眼"
+        >
+          <svg viewBox="0 0 24 24">
+            <path d="M2 12Q12 -3 22 12Q12 27 2 12Z" />
+            <circle cx="12" cy="12" r="3.5" />
+          </svg>
+        </button>
+        <button id="invite" title="邀请另一台设备一起玩">
+          <svg viewBox="0 0 24 24">
+            <rect x="2" y="4" width="20" height="13" rx="3" />
+            <path d="M7 21H17M12 17V21" /></svg
+          ><span>一起玩</span>
+        </button>
+        <button id="mr">
+          <svg viewBox="0 0 24 24">
+            <path
+              d="M3 8Q3.4 6 6 6h12q2.6 0 3 2l1 7q0 3-3 3h-2q-1 0-2-1.4L13.5 15q-1.5-1-3 0L9 16.6Q8 18 7 18H5q-3 0-3-3z"
+            />
+            <path d="M7 10v1m10-1v1" /></svg
+          >进入 MR
+        </button>
+      </div>
+    </header>
+    <section id="binoculars" aria-label="栗子的实时视野">
+      <figure><canvas width="320" height="180"></canvas><small>左眼</small></figure>
+      <figure><canvas width="320" height="180"></canvas><small>右眼</small></figure>
+      <button class="round" id="close-eyes" aria-label="关闭双眼画面" title="收起双眼画面">
+        <svg viewBox="0 0 24 24"><path d="m6 6 12 12M18 6 6 18" /></svg>
+      </button>
+    </section>
+    <button id="perspective" type="button" aria-pressed="false" title="从栗子的眼睛看花园">
+      <svg viewBox="0 0 24 24" aria-hidden="true">
+        <path d="M3 8V5a2 2 0 012-2h3m8 0h3a2 2 0 012 2v3m0 8v3a2 2 0 01-2 2h-3m-8 0H5a2 2 0 01-2-2v-3"/>
+        <circle cx="12" cy="12" r="4"/>
+      </svg>
+      <span>第一视角</span>
+    </button>
+    <section id="drawer" aria-label="花园菜单">
+      <div class="menuhead">
+        <a href="/" aria-label="返回栗子的小屋"><img src="/logo.svg" width="34" />微光花园</a>
+        <button class="round" id="sound" aria-label="关闭声音" title="关闭声音"></button>
+        <button class="round" id="help" aria-label="玩法说明" title="玩法说明">
+          <svg viewBox="0 0 24 24">
+            <circle cx="12" cy="12" r="9" />
+            <path d="M9.5 9a2.6 2.6 0 1 1 4.3 2c-1 .8-1.8 1-1.8 2.4M12 17v-.3" />
+          </svg>
+        </button>
+      </div>
+      <div id="mindline">
+        <div id="ai-card">
+          <button id="brain" aria-pressed="true" title="暂停或继续双模型">
+            <b>小仓鼠AI：</b>
+            <span>动作：<span id="reflex">观察中</span></span>
+            <span>小任务：<span id="wish">想一想</span></span>
+          </button>
+          <div id="task-progress" aria-live="polite" aria-atomic="true" hidden>
+            <div id="task-goal"></div>
+            <div id="task-meter" aria-hidden="true"></div>
+            <div id="task-result"></div>
+          </div>
+        </div>
+        <div id="model-timer">
+          <label>
+            <select id="model-duration" aria-label="本轮双模型调用时长" title="本轮双模型调用时长"></select>
+          </label>
+          <span role="timer" id="time-left" aria-label="双模型剩余时间">03:00</span>
+          <button id="timer-toggle" type="button">暂停</button>
+        </div>
+        <div id="nearby">栗子正在看周围</div>
+      </div>
+      <output id="mood" aria-label="栗子的心情">好奇</output>
+      <aside id="pantry" aria-label="照护菜单">
+        <button id="tray" aria-expanded="false" aria-controls="choices">
+          <svg viewBox="0 0 24 24">
+            <path fill="#ffe0a2" d="M3 11h18l-3 8H6z" />
+            <path d="M8 11 11 5m5 6-3-6M5 15h14" />
+          </svg>
+          喂食篮 <span>⌄</span>
+        </button>
+        <div id="choices" hidden></div>
+        <button id="music" aria-pressed="true">
+          <svg viewBox="0 0 24 24">
+            <path d="M9 16V6l11-2v10M9 10l11-2" />
+            <ellipse cx="6" cy="17" rx="3" ry="2.5" />
+            <ellipse cx="17" cy="15" rx="3" ry="2.5" /></svg
+          ><span>音乐</span>
+        </button>
+      </aside>
+    </section>
+    <div id="bubble" aria-hidden="true"></div>
+    <div id="caption" role="status"></div>
+    <div id="pouch" hidden>✧</div>
+    <nav aria-label="与栗子互动"></nav>
+    <button
+      id="overview"
+      class="round"
+      title="查看整个活动台"
+      aria-label="查看整个活动台"
+      aria-pressed="false"
+    >
+      <svg viewBox="0 0 24 24">
+        <path d="M3 9V4h5m8 0h5v5M3 15v5h5m8 0h5v-5" />
+        <ellipse cx="12" cy="12" rx="6" ry="3.5" />
+      </svg>
+    </button>
+    <button id="reset" class="round" title="恢复视角" aria-label="恢复视角">
+      <svg viewBox="0 0 24 24">
+        <path d="M4 10a8 8 0 1 1 1.6 7M4 4v6h6" />
+        <circle cx="12" cy="12" r="2" />
+      </svg>
+    </button>
+    <dialog>
+      <button id="close" aria-label="关闭">×</button>
+      <img src="/logo.svg" width="58" alt="" />
+      <h2></h2>
+      <div id="info"></div>
+      <button id="ok">知道了</button>
+    </dialog>
+    <dialog id="share">
+      <h2>和栗子一起玩</h2>
+      <p id="connection"></p>
+      <input id="link" aria-label="同一花园的邀请链接" readonly />
+      <button id="copy">复制邀请链接</button>
+      <p>
+        在另一台设备打开链接，进入同一座花园。最多 4 人，链接只分享给认识的人。进入 MR
+        并放置小屋后，头显负责手势和移动，网页仍能喂食、摸摸和招手。
+      </p>
+      <form method="dialog"><button>知道了</button></form>
+    </dialog>
+    <script type="module" src="/src/main.js"></script>
+  </body>
+</html>

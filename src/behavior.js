@@ -35,6 +35,10 @@ const intervals = {
 export function behavior(pet, person, env) {
   const { ride, home, soil, flowers } = env
   const mood = temperament()
+  let gestures,
+    onMeal,
+    slot = -1,
+    swallowed = false
   let placed = false,
     nibble = false,
     visits = 0
@@ -56,7 +60,11 @@ export function behavior(pet, person, env) {
   const den = nest(home),
     carried = new Vector3(),
     released = new Vector3()
-  let supplies
+  let supplies,
+    gameTarget,
+    visitorTime = -1,
+    palmIdea = '',
+    palmSince = -10
   let attention = 0,
     lookX = 0,
     lookY = 0
@@ -94,6 +102,16 @@ export function behavior(pet, person, env) {
     nextDirect = false,
     care = '',
     careAt = 0
+  let intention = '',
+    guidedUntil = 0,
+    playBetweenGoals = false,
+    impulse = '',
+    reactionAt = -10
+  let destination = null,
+    planned = null,
+    focusAngle = 0,
+    focusPitch = 0,
+    picked = false
   const seeds = []
   let noticedAt = -Infinity
   function approach() {
@@ -110,10 +128,12 @@ export function behavior(pet, person, env) {
     transition = { before, at: clock, duration }
   }
   function prepareFood(kind, side = 0) {
-    supplies.start(kind)
+    slot = env.pantry.indexOf(supplies.start(kind))
+    swallowed = false
     mood.comfort(true)
     meal = kind
-    cheek = kind === 'feed' ? chooseSide(seeds, side) : 0
+    cheek =
+      kind === 'feed' && !(mode === 'forage' && destination?.consume) ? chooseSide(seeds, side) : 0
     stash = !!cheek
     startPouch = seeds.length
   }
@@ -137,21 +157,27 @@ export function behavior(pet, person, env) {
       cheek = seeds.at(-1) || 0
     }
     if (id === 'sleep') {
+      swallowed = false
       den.begin(start)
       nibble = seeds.length > 0 && (visits++ % 2 === 0 || Math.random() < 0.65)
     }
-    if (id === 'idle') wait = natural ? 1.2 + Math.random() * 1.6 : 5.6
+    if (id === 'idle' && intention) wait = 0.78
+    else if (id === 'idle') wait = natural ? 1.2 + Math.random() * 1.6 : 5.6
     if (id === 'roam') {
       roamX = -0.65 + Math.random() * 1.03
       roamZ = front - 1.45 + Math.random() * 0.35
     }
     if (id === 'hold') {
+      palmIdea = ''
       route = journey()
       contact = null
       lost = false
     }
     if (id === 'feed') prepareFood(nextFood, nextSide)
-    if (id === 'forage') prepareFood('feed')
+    destination = natural && ['sniff', 'forage'].includes(id) ? planned : null
+    if (destination || !intention) planned = null
+    picked = false
+    if (id === 'forage' && !destination) prepareFood('feed')
     document.body.dataset.phase = ''
     document.body.dataset.activity = natural ? 'auto' : 'manual'
     active(id)
@@ -219,13 +245,34 @@ export function behavior(pet, person, env) {
     clock += dt
     // 观望期间停在当前位置。接到喂食、抚摸等指令时立即让出控制权。
     const watching = !ending && clock - noticedAt < lookoutDuration
-    if (!watching) elapsed += dt
+    // 只调整自主行进的时间轴，玩家照护、咀嚼、收尾和回程保持原速。
+    const beat = clock - reactionAt
+    const steering =
+      auto &&
+      !ending &&
+      beat < 1.65 &&
+      (['wheel', 'roam', 'dig'].includes(mode) ||
+        (['sniff', 'forage', 'cache'].includes(mode) && elapsed < 1.52))
+    const pace = !steering
+      ? 1
+      : impulse === 'hurry'
+        ? 1.36
+        : (impulse === 'pause' || impulse === 'shy') && beat < 0.74
+          ? 0.08
+          : 1
+    if (!watching) elapsed += dt * pace
     attention = Math.max(0, attention - dt)
     const t = clock,
       u = elapsed,
       s = (a, b) => smooth(u, a, b)
     if (dt > 0) {
-      const play = mode === 'idle' && !watching && !ending && mood.playful && !supplies.held
+      const play =
+        mode === 'idle' &&
+        (clock >= guidedUntil || playBetweenGoals) &&
+        !watching &&
+        !ending &&
+        mood.playful &&
+        !supplies.held
       const leap = flowers.update(clock, dt, play)
       if (leap) {
         enter('chase', true)
@@ -244,10 +291,32 @@ export function behavior(pet, person, env) {
                 ? 1.28
                 : 0.85
     if (!ending && Number.isFinite(max) && u > max - fade && mode !== 'idle') finish('')
-    if (mode === 'idle' && u > max && !supplies.held && !flowers.swooping) {
+    if (
+      mode === 'idle' &&
+      u > max &&
+      (intention || clock >= guidedUntil) &&
+      (!gameTarget || !watching) &&
+      !supplies.held &&
+      !flowers.swooping
+    ) {
       if (!schedule.length) schedule = routine()
-      let next = schedule.shift()
-      if (next === 'forage' && !supplies.available('feed')) next = 'sniff'
+      const goal = intention
+      let next = intention || schedule.shift()
+      if (next === 'forage' || next === 'sniff') {
+        if (gameTarget) {
+          planned = gameTarget(next, goal ? planned : null)
+          if (next === 'forage' && !planned) next = 'sniff'
+        }
+      }
+      intention = ''
+      if (next === 'watch' || next === 'greet') {
+        elapsed = 0
+        if (next === 'greet') approach()
+        else interest(0, -0.8)
+        return update(0, isXR, mobile)
+      }
+      if (next === 'dig' && !soil.full) next = 'sniff'
+      if (next === 'forage' && !planned && !supplies.available('feed')) next = 'sniff'
       if (next === 'wheel' && !mood.playful) next = 'stretch'
       // 第一次只找到一颗时，留到回窝休息再吃。多出的瓜子可以埋起来。
       if (next === 'cache' && (!seeds.length || (seeds.length === 1 && visits % 2 === 0)))
@@ -286,7 +355,32 @@ export function behavior(pet, person, env) {
       }
       pose.sniff = 0.13 * interest + 0.21 * Math.max(0, Math.sin(t * 2.34)) ** 5
     }
-    if (mode === 'sniff') {
+    if (destination && (mode === 'forage' || mode === 'sniff')) {
+      const go = phase(0, 1.52)
+      const heading = Math.atan2(destination.x, destination.z)
+      x = destination.x * go
+      z = destination.z * go
+      const walk = Math.sin(Math.PI * go)
+      pose.walk = Math.min(1, 1.54 * walk)
+      const investigate = phase(1.13, 1.62) * (1 - s(2.04, mode === 'forage' ? 2.66 : 3.35))
+      pose.low = 0.65 * pose.walk + 0.89 * investigate
+      pose.sniff = 0.49 * investigate
+      pose.turn = 0.18 * investigate * Math.sin(5 * a)
+      angle = ending ? heading + Math.PI : heading * (1 - s(2.3, 3.12))
+      icon = ''
+      if (mode === 'forage' && a >= 2.15 && !picked && !ending) {
+        const item = destination.item
+        // 抵达并确认实物仍在原处后才拿取，避免吃到玩家手里的食物。
+        if (!supplies.free(item) || destination.moved()) {
+          finish('')
+        } else {
+          supplies.reserve(item.id, item)
+          prepareFood(item.id)
+          picked = true
+        }
+      }
+    }
+    if (mode === 'sniff' && !destination) {
       const f = phase(0, 0.78)
       x = f * 0.55 * Math.sin(a * 0.82)
       z = f * 0.4
@@ -359,7 +453,7 @@ export function behavior(pet, person, env) {
       pose.gaze = -0.28 * pose.stretch
       icon = ''
     }
-    if (mode === 'cache' || mode === 'forage') {
+    if (mode === 'cache' || (mode === 'forage' && !destination)) {
       const go = phase(0, 1.46)
       const bowl = mode === 'forage'
       x = (bowl ? 0.79 : 1.97) * go
@@ -417,13 +511,17 @@ export function behavior(pet, person, env) {
             (1 - (stash ? smooth(chew, 1.84, inside) : smooth(chew, water ? 2.08 : 0.54, 2.38)))
       pose.tuck = cheek * tuck * pose.bite
       if (stash && !ending && tuck === 1 && seeds.length === startPouch) transfer(cheek, 0.46)
+      if (!stash && !ending && !swallowed && chew >= 2.38) {
+        swallowed = true
+        onMeal?.(meal, slot)
+      }
       if (stash) pose.press = smooth(chew, inside, 2.58)
       pose.tilt = 0.12 * pose.tuck
       if (water) pose.gaze = pose.bite * (0.094 + 0.082 * Math.sin(chew * 15))
       icon = chew < 0 ? '!' : chew > 2.38 ? heart : ''
       msg =
         chew < 0
-          ? auto
+          ? auto && meal === 'feed'
             ? '溜到食盆边，挑一颗瓜子'
             : '嗅嗅，是' + foods[meal] + '！'
           : water
@@ -438,7 +536,7 @@ export function behavior(pet, person, env) {
                 ? '把瓜子塞进颊囊，留着慢慢吃'
                 : '嚼一嚼，吃得干干净净'
     }
-    if (mode === 'feed' || mode === 'forage') {
+    if (mode === 'feed' || (mode === 'forage' && (!destination || picked))) {
       const chew = a - (mode === 'forage' ? 2.68 : direct ? 0 : 1.62)
       snack = mode === 'feed' && chew < 0 && reach > 0.05
       eat(chew, exit)
@@ -490,7 +588,12 @@ export function behavior(pet, person, env) {
               : '窝在掌心睡着了，轻触唤醒'
             : '伸个懒腰，醒啦'
         } else {
-          const motion = palmActivity(trip.age, pose)
+          const guided = palmIdea && t - palmSince < 2.85
+          const motion = palmActivity(
+            guided ? t - palmSince : trip.age,
+            pose,
+            guided ? palmIdea : '',
+          )
           handPose = motion.id
           msg = motion.caption
           icon = motion.id === 'nap' ? 'Zzz' : motion.id === 'rest' ? heart : ''
@@ -545,6 +648,10 @@ export function behavior(pet, person, env) {
         pose.tuck = cheek * sit * (1 - extract)
         pose.foodSize = smooth(chew, 0.44, 0.89) * (1 - smooth(chew, 1.34, 2.74))
         if (chew >= 0.44 && seeds.length === startPouch) transfer(0, 0.61)
+        if (!swallowed && chew >= 2.74) {
+          swallowed = true
+          onMeal?.('feed', -1)
+        }
         stage = 'nest-snack'
         icon = ''
         msg = chew < 1 ? '从颊囊里掏出瓜子' : '在棉花窝里慢慢嗑瓜子'
@@ -572,25 +679,47 @@ export function behavior(pet, person, env) {
       z += (carried.z - z) * settle
       pose.lift = 0.497 * on * (1 - settle) + carried.y * settle
       pose.low = 0.843 * f
-      const pace = 0.86 + 0.14 * Math.sin(a * 2.1)
-      pose.walk = Math.min(1, f * 3) * pace
+      const running = (0.86 + 0.14 * Math.sin(a * 2.1)) * pace
+      pose.walk = Math.min(1, f * 3) * Math.min(1, running)
       pose.stride = 16 * a - 0.95 * Math.cos(a * 2.1)
       angle += f * ((ending ? -0.34 : 2.8) * (1 - on) + 1.297 * on)
-      pose.wheel = on * pace * (1 - settle)
+      pose.wheel = on * running * (1 - settle)
       ride.hoop.rotation.z -= dt * 3.56 * pose.wheel
       msg = auto ? '' : '哒哒哒，跑起来啦'
       icon = ''
     }
     if (mode === 'hold' && ending) supplies.finish()
+    if (gameTarget && mode === 'idle' && visitorTime > clock && !watching) {
+      pose.turn = -0.52
+      pose.gaze = -0.14
+    }
     if (watching) {
       stage = lookAround(clock - noticedAt, pose)
       angle += Math.atan2(-Math.sin(angle), Math.cos(angle)) * pose.lookout
       icon = ''
+      if (gameTarget && visitorTime > clock) {
+        pose.turn = -0.52 + 0.09 * Math.cos(t * 4)
+        pose.gaze = -0.2
+        angle = -0.28
+      }
       msg = stage === 'up' ? '是你呀！' : '竖起耳朵，听听谁来了'
+    }
+    if (pace < 1) {
+      if (pose.walk) pose.walk *= pace
+      if (pose.dig) pose.dig *= pace
     }
     soil.update(dt, pose.soil ? pose.dig : 0)
     if (soil.filling) msg = '添上蓬松的新土啦'
-    const feeling = mood.tick(dt, pose)
+    const expression = gestures?.(pose, mode, settled && !care && !ending, t, angle)
+    const feeling = expression?.angry ? '生气' : mood.tick(dt, pose)
+    if (expression) {
+      stage = expression.id
+      angle = expression.angle
+      if (mode === 'idle') {
+        x = expression.x || 0
+        z = expression.z || 0
+      }
+    }
     if (feeling !== document.body.dataset.mood) {
       document.body.dataset.mood = feeling
       $('mood').textContent = feeling
@@ -598,6 +727,10 @@ export function behavior(pet, person, env) {
     if (feeling === '生气' && mode === 'idle') {
       icon = '！'
       msg = '让我自己待一会儿吧'
+    }
+    if (expression) {
+      msg = expression.text
+      icon = expression.angry ? '！' : heart
     }
     supplies.update()
     soundtrack(pose)
@@ -627,6 +760,73 @@ export function behavior(pet, person, env) {
       -dt * 9,
       dt * 9,
     )
+    const age = t - reactionAt
+    if (
+      !expression &&
+      age < 1.65 &&
+      !pose.sleep &&
+      !pose.bite &&
+      !pose.angry &&
+      [
+        'hold',
+        'pet',
+        'idle',
+        'roam',
+        'sniff',
+        'forage',
+        'wheel',
+        'dig',
+        'stretch',
+        'wash',
+        'cache',
+      ].includes(mode) &&
+      (mode !== 'hold' || (settled && !care))
+    ) {
+      const w =
+        smooth(age, 0, 0.32) *
+        (1 - smooth(age, 0.85, 1.65)) *
+        (['wheel', 'dig', 'stretch', 'forage'].includes(mode) ? 0.36 : 1)
+      const add = (k, value) => {
+        pose[k] = (pose[k] || 0) + w * value
+      }
+      if (mode !== 'pet') {
+        add('turn', focusAngle * (impulse === 'shy' ? -0.72 : 0.78))
+        add('gaze', focusPitch)
+      }
+      if (impulse === 'wipe') {
+        add('wash', 0.92)
+        add('tilt', 0.13 * Math.sin(age * 7))
+      }
+      if (impulse === 'relax') {
+        add('stretch', 0.77)
+        add('yawn', 0.52)
+      }
+      if (impulse === 'hurry') add('low', 0.19)
+      if (impulse === 'turn') add('tilt', -0.16 * focusAngle)
+      if (impulse === 'listen' || impulse === 'pause') {
+        add('tilt', 0.26)
+        add('gaze', -0.18)
+      }
+      if (impulse === 'shy') {
+        add('low', 0.36)
+        add('turn', 0.52)
+      }
+      if (impulse === 'blink') add('joy', 0.86)
+      if (impulse === 'lean') {
+        add('joy', 0.7)
+        add('turn', -0.34)
+        add('tilt', -0.25)
+      }
+      if (impulse === 'nose') {
+        add('sniff', 0.55)
+        add('gaze', 0.2)
+        add('turn', 0.14 * Math.sin(age * 10))
+      }
+      if (impulse === 'bounce') {
+        add('gaze', 0.21 * Math.cos(age * 12))
+        add('crouch', 0.24 * (1 + Math.cos(age * 12)))
+      }
+    }
     pet.pose(t, pose)
     pet.ground.visible = !trip?.onHand && mode !== 'sleep' && mode !== 'carry'
     if (!isXR)
@@ -649,6 +849,9 @@ export function behavior(pet, person, env) {
     }
     return {
       mode,
+      pose,
+      clock: t,
+      energy: mood.energy,
       lookout: pose.lookout || 0,
       reach,
       lift: pose.lift || 0,
@@ -667,6 +870,93 @@ export function behavior(pet, person, env) {
   }
   return {
     act,
+    setGestures(fn) {
+      gestures = fn
+    },
+    onMeal(fn) {
+      onMeal = fn
+    },
+    stopForSpace() {
+      noticedAt = -Infinity
+      // 清空旧任务后，先给抗议动作留出首帧，避免随机日程抢先开始。
+      guidedUntil = clock + 0.5
+      playBetweenGoals = false
+      if (
+        mode !== 'idle' &&
+        mode !== 'hold' &&
+        mode !== 'carry' &&
+        mode !== 'sleep' &&
+        mode !== 'feed'
+      )
+        finish('')
+    },
+    targets(resolve) {
+      gameTarget = resolve
+    },
+    greet() {
+      visitorTime = clock + 3.6
+    },
+    express(action, yaw = 0, pitch = 0) {
+      focusAngle = MathUtils.clamp(yaw, -0.87, 0.87)
+      focusPitch = MathUtils.clamp(pitch, -0.31, 0.23)
+      impulse = action
+      reactionAt = clock
+    },
+    guide(seconds, canPlay) {
+      guidedUntil = clock + seconds
+      playBetweenGoals = canPlay
+    },
+    get canDig() {
+      return soil.full
+    },
+    get canCache() {
+      return seeds.length > 1 || (seeds.length === 1 && visits % 2 === 1)
+    },
+    get goalPhase() {
+      if (intention) return 'prepare'
+      if (ending || mode === 'idle') return 'finish'
+      if (mode === 'forage') return picked ? 'engage' : 'approach'
+      if (mode === 'roam') return 'approach'
+      return ['dig', 'wheel', 'cache', 'sniff', 'sleep'].includes(mode) && elapsed < 1.55
+        ? 'approach'
+        : 'engage'
+    },
+    abandon(id) {
+      intention = ''
+      planned = null
+      if (auto && mode === id && !ending && !picked) finish('')
+    },
+    plan(id, target = null) {
+      palmIdea = ''
+      if (!id) {
+        guidedUntil = 0
+        reactionAt = -10
+      }
+      if (id && mode === 'hold') {
+        if (settled && !care) {
+          palmIdea =
+            { wash: 'wash', stretch: 'stretch', watch: 'rest', sniff: 'smell', greet: 'look' }[
+              id
+            ] || 'look'
+          palmSince = clock
+        }
+        return
+      }
+      planned = target
+      intention = id
+      if (id && mode === 'idle') wait = Math.min(wait, elapsed + 0.75)
+    },
+    memoir() {
+      return seeds.slice()
+    },
+    restore(memory, energy) {
+      mood.restore(energy)
+      bubble = caption = null
+      seeds.splice(0, seeds.length, ...memory)
+      loads = pouchLoads(seeds)
+      transition = null
+      enter('idle')
+    },
     grab() {
       if (mode === 'carry' || mode === 'sleep' || (mode === 'hold' && !settled)) return false
       carried.copy(pet.pivot.position).add(pet.root.position)
@@ -721,6 +1011,8 @@ export function behavior(pet, person, env) {
       return mode
     },
     reset: () => {
+      intention = ''
+      guidedUntil = 0
       attention = 0
       schedule = routine()
       enter('idle')

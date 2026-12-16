@@ -60,13 +60,21 @@ export function feeding(scene, env, pet, game, message) {
       }
       root.visible = true
       root.position.copy(pin)
+      game.offerPosition?.(pin)
       item.show(kind)
       halo.visible = false
       const d = pet.mouth.getWorldPosition(mouth).distanceTo(pin)
       if (d < (kind === 'water' ? 0.053 : 0.046)) {
         g.fedAt = now
-        game.act(kind, true, null, feedingSide(pet, pin))
-        message(kind === 'water' ? '咕嘟，喝一小口' : '接住了' + foods[kind], 850)
+        const accepted = game.act(kind, true, null, feedingSide(pet, pin))
+        message(
+          accepted === false
+            ? '这会儿不想吃啦'
+            : kind === 'water'
+              ? '咕嘟，喝一小口'
+              : '接住了' + foods[kind],
+          850,
+        )
         clear()
         g.hover = null
       } else if (!g.pinch.down) {
@@ -103,6 +111,7 @@ export function feeding(scene, env, pet, game, message) {
       document.body.dataset.pickup = kind
       message('捏住' + foods[kind] + '，放到垫子上或送到嘴边', 2400)
       root.position.copy(pin)
+      game.offerPosition?.(pin)
       item.show(kind)
       halo.visible = false
     }

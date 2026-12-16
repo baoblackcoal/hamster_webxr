@@ -1,0 +1,80 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover" />
+    <meta name="theme-color" content="#ffe6c1" />
+    <title>栗子的视野 · Vision</title>
+    <link rel="icon" href="/logo.svg" />
+    <link rel="stylesheet" href="/src/vision/vision.css" />
+  </head>
+  <body>
+    <canvas id="habitat" aria-label="栗子的透明探索屋，拖动旋转，滚轮或双指缩放"></canvas>
+    <header>
+      <h1><img src="/logo.svg" alt="" />栗子的小屋</h1>
+      <span>Vision</span>
+    </header>
+    <section id="mission" aria-label="绕笼觅食进度">
+      <div><strong id="task">绕笼找瓜子</strong><span id="lap">绕行 0%</span></div>
+      <progress max="100" value="0" aria-label="绕行一圈"></progress>
+      <div>
+        <span class="seeds" aria-hidden="true"><i></i><i></i><i></i></span
+        ><b id="count">已吃 0 / 3</b>
+      </div>
+    </section>
+    <section id="eyes" aria-label="栗子的实时双眼视野">
+      <figure>
+        <figcaption>左眼 <small></small></figcaption>
+        <canvas width="320" height="180"></canvas>
+      </figure>
+      <figure>
+        <figcaption>右眼 <small></small></figcaption>
+        <canvas width="320" height="180"></canvas>
+      </figure>
+    </section>
+    <aside>
+      <div id="status">
+        <b id="action">醒来啦</b>
+        <div role="status">
+          <div id="thought">正在睁开眼睛…</div>
+          <div id="goal" hidden></div>
+        </div>
+      </div>
+      <div id="controls">
+        <button id="brain">
+          <svg viewBox="0 0 24 24">
+            <path
+              d="M10 3C9 10 7 11 2 12c6 1 7 3 8 9 1-6 3-8 8-9-5-1-7-3-8-9ZM19 2v6m-3-3h6"
+            /></svg
+          ><span>双模型决策</span>
+        </button>
+        <button id="blocks" aria-pressed="true">路障</button>
+        <button id="pause" aria-label="暂停" title="暂停">
+          <svg viewBox="0 0 24 24"><path d="M8 5v14m8-14v14" /></svg>
+        </button>
+      </div>
+    </aside>
+    <a href="/" class="home"
+      ><svg viewBox="0 0 24 24"><path d="M21 12H3m7-7-7 7 7 7" /></svg>返回小屋</a
+    >
+    <div class="corner">
+      <button id="help" aria-label="玩法说明" title="玩法说明">?</button>
+      <button id="reset" aria-label="重新觅食" title="重新觅食">
+        <svg viewBox="0 0 24 24">
+          <path d="M4 10a8 8 0 1 1 1.6 7M4 4v6h6" />
+          <circle cx="12" cy="12" r="2" />
+        </svg>
+      </button>
+    </div>
+    <dialog>
+      <h2>绕笼一圈，吃掉三颗瓜子</h2>
+      <p id="description"></p>
+      <p id="hint"></p>
+      <form method="dialog">
+        <button>关闭</button
+        ><a id="local" href="http://localhost:5173/vision" hidden>打开本机演示</a>
+      </form>
+    </dialog>
+    <script type="module" src="/src/vision/main.js"></script>
+  </body>
+</html>

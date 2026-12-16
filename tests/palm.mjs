@@ -20,6 +20,8 @@ try {
     window.stages = []
     addEventListener('DOMContentLoaded', () =>
       new MutationObserver(() => {
+        // 迎人观望也会写入 phase，这里只记录捧起旅程。
+        if (document.body.dataset.action !== 'hold') return
         const phase = document.body.dataset.phase
         if (phase && phase !== stages.at(-1)) stages.push(phase)
       }).observe(document.body, { attributes: true, attributeFilter: ['data-phase'] }),

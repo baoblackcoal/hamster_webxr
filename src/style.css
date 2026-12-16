@@ -90,7 +90,8 @@ button:focus-visible {
   outline: 3px solid #359a99;
   outline-offset: 2px;
 }
-button svg {
+button svg,
+#vision svg {
   width: 25px;
   height: 25px;
   fill: none;
@@ -100,10 +101,25 @@ button svg {
   stroke-linecap: round;
 }
 .round,
+#vision,
 #mr {
   height: 48px;
   border-radius: 32px;
   box-shadow: var(--shadow);
+}
+#vision {
+  background: #c2e9cf;
+  color: #225741;
+  text-decoration: none;
+  font-weight: 700;
+  display: flex;
+  align-items: center;
+  padding: 0 19px;
+  gap: 7px;
+  justify-content: center;
+}
+#vision:hover {
+  background: #d8f7e1;
 }
 .round {
   width: 48px;
@@ -279,8 +295,18 @@ dialog p {
     gap: 6px;
   }
   .round,
+  #vision,
   #mr {
     height: 37px;
+  }
+  #vision {
+    padding: 0 11px;
+    font-size: 13px;
+    gap: 4px;
+  }
+  #vision svg {
+    width: 20px;
+    height: 20px;
   }
   .round {
     width: 37px;
@@ -327,6 +353,20 @@ dialog p {
   }
   #bubble svg {
     width: 23px;
+  }
+}
+@media (max-width: 485px) {
+  #vision {
+    padding: 0;
+    width: 37px;
+  }
+  #vision span {
+    display: none;
+  }
+}
+@media (max-width: 385px) {
+  h1 img {
+    display: none;
   }
 }
 @media (max-width: 355px) {
@@ -511,5 +551,34 @@ body.immersive #mood {
     top: 64px;
     font-size: 13px;
     padding: 6px 11px;
+  }
+}
+#garden-link {
+  display: grid;
+  place-items: center;
+  border-radius: 28px;
+  background: #18483f;
+  color: #e8fff1;
+  box-shadow: var(--shadow);
+  padding: 0 17px;
+  height: 48px;
+  font-weight: 700;
+  text-decoration: none;
+}
+#garden-link:hover {
+  background: #26695c;
+}
+@media (max-width: 905px), (max-height: 570px) {
+  #garden-link {
+    position: fixed;
+    right: 3%;
+    top: 151px;
+    height: 36px;
+    font-size: 13px;
+  }
+}
+@media (max-width: 720px), (max-height: 570px) {
+  #garden-link {
+    top: 110px;
   }
 }

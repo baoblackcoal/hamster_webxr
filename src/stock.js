@@ -35,6 +35,7 @@ export function stock({ pantry, world, home, ride, soil, bowl }) {
     finish()
     eating = pending?.id === id ? pending : find(id)
     pending = null
+    return eating
   }
   function place(pos) {
     if (!held) return false
@@ -103,6 +104,24 @@ export function stock({ pantry, world, home, ride, soil, bowl }) {
     }
   }
   return {
+    // 共享房间里使用控制端给出的库存状态与倒计时。
+    reflect(remote) {
+      for (const { id, buttons } of entries) {
+        const text = typeof remote[id] === 'string' ? remote[id].slice(0, 4) : ''
+        if (labels[id] === text) continue
+        labels[id] = text
+        for (const b of buttons) {
+          b.disabled = !!text
+          b.lastChild.textContent = text || (b.id === 'feed' ? '喂食' : foods[id])
+        }
+      }
+    },
+    resume() {
+      held = pending = eating = null
+      for (const item of pantry) item.until = item.root.visible ? 0 : performance.now() + 5000
+      for (const id of Object.keys(labels)) delete labels[id]
+      update()
+    },
     labels,
     update,
     finish,

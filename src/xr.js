@@ -40,7 +40,18 @@ function label(parent, text, width, height) {
   return panel
 }
 
-export function initXR({ scene, world, renderer, env, game, person, pet, resize }) {
+export function initXR({
+  scene,
+  world,
+  camera,
+  display,
+  renderer,
+  env,
+  game,
+  person,
+  pet,
+  resize,
+}) {
   const xr = renderer.xr
   xr.setReferenceSpaceType('local')
   let session = null,
@@ -122,7 +133,7 @@ export function initXR({ scene, world, renderer, env, game, person, pet, resize 
   const hint = label(cursor, '看向桌面，捏合放置', 0.34, 0.046)
   hint.position.y = 0.075
   cursor.visible = false
-  const board = xrMenu(scene, world)
+  const board = xrMenu(scene, world, display)
   const menu = board.panel
   let grab = null
   const dragRay = new T.Raycaster()
@@ -174,7 +185,7 @@ export function initXR({ scene, world, renderer, env, game, person, pet, resize 
     alignStatus()
     status.lookAt(eye)
     // 世界坐标以米为单位。靠近和退开的距离分开，头部微晃不会反复触发。
-    const distance = eye.distanceTo(world.localToWorld(petCenter.set(0, 1.38, 0)))
+    const distance = eye.distanceTo(pet.head.getWorldPosition(petCenter))
     if (distance > 0.65) viewerNear = false
     if (!viewerNear && distance < 0.52) {
       viewerNear = true
@@ -187,6 +198,23 @@ export function initXR({ scene, world, renderer, env, game, person, pet, resize 
   const rays = new T.Raycaster()
   rays.params.Line.threshold = 0.001
   const pointer = [createPointer(scene), createPointer(scene)]
+  // 1、2 层由 WebXR 左右眼保留。界面只对玩家可见，不进入栗子的双眼或模型图像。
+  if (display) {
+    camera.layers.enable(3)
+    rays.layers.enable(3)
+    dragRay.layers.enable(3)
+    for (const ui of [
+      display.panel,
+      menu,
+      status,
+      ring,
+      sleepTag,
+      cursor,
+      ...pointer,
+      ...hands.map((h) => h.marker),
+    ])
+      ui.traverse((o) => o.layers.set(3))
+  }
   const targets = [
     pet.root,
     env.bowl,
@@ -248,7 +276,7 @@ export function initXR({ scene, world, renderer, env, game, person, pet, resize 
   }
   function command(input, action) {
     const now = performance.now()
-    if (!ready || now - lastCommand < 180) return
+    if (!ready || now - lastCommand < 180) return false
     lastCommand = now
     if (!placed) {
       world.position.copy(cursor.position)
@@ -258,10 +286,22 @@ export function initXR({ scene, world, renderer, env, game, person, pet, resize 
       game.reset()
       viewerNear = false
       game.approach()
-      message(input.hand ? '抬头看菜单，掌心朝上邀请栗子' : '抬头看菜单，瞄准栗子轻抚', 3000)
+      message(
+        input.hand
+          ? board.garden
+            ? '左右手都可掌心向上邀请栗子'
+            : '抬头看菜单，掌心朝上邀请栗子'
+          : '抬头看菜单，瞄准栗子轻抚',
+        3000,
+      )
       return
     }
     if (grab || board.moving) return
+    const timerMessage = display?.adjustTimer(action)
+    if (timerMessage) {
+      message(timerMessage)
+      return
+    }
     if (action === 'music' || action === 'sound') {
       toggle(action)
       updateAudio()
@@ -316,7 +356,11 @@ export function initXR({ scene, world, renderer, env, game, person, pet, resize 
     invited = null
     lostAt = null
     const waking = game.sleeping && (action === 'sleep' || action === 'pet')
-    game.act(action)
+    if (game.act(action) === false) {
+      holder = null
+      expires = 0
+      return false
+    }
     if (waking) message('栗子醒啦')
     else if (action === 'hold') message('栗子正向你走来')
     else expires = 0
@@ -497,8 +541,8 @@ export function initXR({ scene, world, renderer, env, game, person, pet, resize 
     ring.quaternion.copy(viewer.transform.orientation)
     ring.geometry.setDrawRange(0, Math.ceil(choice.progress * 48) * 6)
     if (choice.progress === 1) {
-      command(choice.input, 'hold')
-      invited = choice.input
+      const accepted = command(choice.input, 'hold')
+      if (accepted !== false) invited = choice.input
       for (const g of gestures.values()) if (g.offer.open) g.offer.locked = true
     }
     return true
@@ -593,6 +637,8 @@ export function initXR({ scene, world, renderer, env, game, person, pet, resize 
       return
     }
     board.update(viewer, state, inputs)
+    if (board.garden && game.mode === 'hold' && !holder)
+      holder = inputs.find((i) => i.handedness === 'right') || inputs[0]
     faceViewer(viewer, now)
     if (grab && (!inputs.includes(grab.input) || game.mode !== 'carry')) {
       game.drop({ cancel: true })
@@ -605,6 +651,14 @@ export function initXR({ scene, world, renderer, env, game, person, pet, resize 
       if (processInput(frame, ref, inputs[i], i, now)) touching = true
     }
     if (!placed) return
+    game.senseXR?.(
+      viewer.transform.position,
+      inputs.flatMap((input, i) => {
+        const h = hands[i]
+        if (!h.root.visible) return []
+        return [h.palm, h.joints['index-finger-tip']].filter(Boolean)
+      }),
+    )
     const inviting = inviteFromPalm(inputs, viewer, now, state)
 
     if (
@@ -620,7 +674,9 @@ export function initXR({ scene, world, renderer, env, game, person, pet, resize 
     const help = hasHands
       ? Math.floor(now / 4800) % 2
         ? '捏住栗子，移到屋门口松手'
-        : '菜单选动作，捏食物送到嘴边'
+        : board.garden
+          ? '左右手都可掌心向上邀请栗子'
+          : '菜单选动作，捏食物送到嘴边'
       : '菜单选动作，按扳机确认'
     const holdText = hasHands ? '空手喂食或哄睡，托手捏合放下' : '照护菜单喂食或哄睡'
     setText(
@@ -634,10 +690,14 @@ export function initXR({ scene, world, renderer, env, game, person, pet, resize 
             : now < expires
               ? notice
               : state.mode === 'hold'
-                ? state.care || state.handPose === 'nuzzle'
-                  ? state.caption
+                ? state.care ||
+                  state.handPose === 'nuzzle' ||
+                  state.mood === '生气' ||
+                  (state.companion && state.companion !== state.caption)
+                  ? state.companion || state.caption
                   : holdText
-                : state.caption ||
+                : state.companion ||
+                  state.caption ||
                   (Math.floor(now / 3500) % 2 ? '栗子的心情 · ' + state.mood : help),
     )
     near = touching

@@ -47,6 +47,12 @@ export function controls(act, reset) {
   $('help').onclick = () =>
     panel(
       '和栗子玩一会儿',
+      ...(document.body.classList.contains('garden')
+        ? [
+            '点「招招手」和栗子打招呼。在 MR 里，摊开左手或右手，掌心朝上邀请栗子。上方的双眼面板显示栗子看见的画面、动作和目标。点「一起玩」分享房间。',
+            '两路百炼模型只接收虚拟双眼与活动状态，会产生调用费用。点双模型可暂停，网络不通时栗子照常活动。',
+          ]
+        : []),
       '在栗子身旁移动鼠标，看看它会不会跟着你转头。点栗子摸摸它，点食盆喂瓜子，或从左上角喂食篮选胡萝卜、白菜和水，点跑轮陪它运动。也可以按数字键 1 到 5 选择下方动作。',
       '选「捧起」，等栗子跑到手边，再跳上手掌。在掌心也能喂食、摸摸、哄睡和唤醒，选「放下」让它自己跑回去。',
       '点土盆添土，装满后再点邀请栗子刨土。把栗子拖到跑轮，它会自己决定跑不跑。连续抱它会生气，摸摸它或让它休息一下。',
@@ -92,7 +98,7 @@ export function controls(act, reset) {
   window.addEventListener('keydown', (e) => {
     if (
       document.body.classList.contains('immersive') ||
-      dialog.open ||
+      document.querySelector('dialog[open]') ||
       e.repeat ||
       e.altKey ||
       e.ctrlKey ||

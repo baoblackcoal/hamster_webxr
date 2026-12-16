@@ -152,6 +152,8 @@ export function keeper(parent) {
   const snack = serving(palm, 1.108, -0.032, -0.321)
   snack.scale.setScalar(0.89)
   snack.rotation.z = -0.704
+  const garden = document.body.classList.contains('garden')
+  let greeting = 0
   const shade = shadow(g, 0, 0.016, 0, 2.97, 1.678)
   function pose(t, pet, action, mix, restX, petY, foodVisible) {
     const f = Math.sin(t * 1.431)
@@ -180,12 +182,19 @@ export function keeper(parent) {
     if (stroking) arm.position.y -= 0.107 * mix
     if (holding) arm.position.y += 0.081 * mix
     palm.rotation.x = holding ? -PI * mix : 0
+    if (garden) {
+      const lift = action === 'idle' ? greeting : 0
+      arm.position.lerp(v(-1.24 + 0.08 * Math.sin(t * 6.3), 1.76, -1.08), lift)
+      arm.rotation.z = T.MathUtils.lerp(arm.rotation.z, 1.33 + 0.235 * Math.sin(t * 6.3), lift)
+      palm.rotation.x += 1.56 * lift
+    }
     wrist.set(-1.17, 0.042, 0).applyQuaternion(arm.quaternion).add(arm.position)
     elbow.set(-5.24, 0.469, Math.max(-0.32, wrist.z * 0.88 - 0.45))
     upper(shoulder, elbow)
     fore(elbow, wrist)
     for (let i = 0; i < 4; i++) {
       digits[i].rotation.z = -0.195 * (1 - mix) - mix * (holding ? 0.324 : !i ? 0.082 : 0.53)
+      if (garden && action === 'idle') digits[i].rotation.z += (1.5 - i) * 0.147 * greeting
       digits[i].scale.x = 1 - (holding || i === 0 ? 0 : mix * 0.46)
     }
     thumb.position.z = 0.441 - (feeding ? 0.604 * mix : 0)
@@ -196,5 +205,14 @@ export function keeper(parent) {
     shade.position.z = arm.position.z
     shade.material.opacity = 0.37 / (1 + arm.position.y * 4)
   }
-  return { g, pose, neck, arm, snack }
+  return {
+    g,
+    pose,
+    neck,
+    arm,
+    snack,
+    wave(value) {
+      greeting = value
+    },
+  }
 }

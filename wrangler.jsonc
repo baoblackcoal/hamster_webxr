@@ -1,6 +1,9 @@
 {
   "$schema": "./node_modules/wrangler/config-schema.json",
   "name": "lizi-hamster",
+  "durable_objects": { "bindings": [
+    { "name":"GARDEN","class_name":"Garden","script_name":"lizi-garden-runtime" }
+  ] },
   "pages_build_output_dir": "dist",
   "compatibility_date": "2026-12-01"
 }

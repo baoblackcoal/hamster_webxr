@@ -38,6 +38,18 @@ const env = room(world),
   person = keeper(world),
   pet = hamster(world)
 const game = behavior(pet, person, env)
+const garden = document.body.classList.contains('garden')
+  ? (await import('./garden/index')).createGarden({
+      scene,
+      world,
+      renderer,
+      env,
+      pet,
+      person,
+      game,
+    })
+  : null
+const first = garden?.camera.first
 let yaw = 0,
   pitch = 0.181,
   zoom = 1,
@@ -51,12 +63,14 @@ function setOverview(on) {
   button.title = button.ariaLabel = on ? '回到栗子身边' : '查看整个活动台'
 }
 $('overview').onclick = () => {
+  if (first?.active) first.toggle(false)
   const next = !overview
   reset()
   setOverview(next)
   if (!next) game.approach()
 }
 function reset() {
+  if (first?.active) return first.reset()
   setOverview(false)
   yaw = 0
   pitch = 0.181
@@ -148,6 +162,7 @@ function dragFood(e, drop = false) {
       if (id === 'feed') preview.position.lerp(hit.point, 0.45)
     } else preview.position.copy(point).y = 0.35
     preview.scale.setScalar(id === 'feed' ? 1.2 : 1.77)
+    game.offerPosition?.(preview.position)
     preview.show(id)
   }
 }
@@ -158,10 +173,11 @@ let moved = 0,
 function aim(e) {
   ray.setFromCamera(
     { x: (e.clientX / innerWidth) * 2 - 1, y: 1 - (e.clientY / innerHeight) * 2 },
-    camera,
+    first?.active ? first.camera : camera,
   )
 }
 function hits(object) {
+  if (first?.active && object === pet.root) return
   return ray.intersectObject(object).find(({ object }) => {
     for (let n = object; n; n = n.parent) if (!n.visible) return false
     return !object.material.transparent
@@ -196,13 +212,25 @@ const distance = () => {
   return Math.hypot(a.x - b.x, a.y - b.y)
 }
 function scale(d) {
+  if (first?.active) return first.scale(d)
   const before = zoom
   zoom = T.MathUtils.clamp(zoom * d, 0.85, 1.62)
   if (before < 1.2 && zoom >= 1.2) game.approach()
 }
 let closeToPet = false
-canvas.onpointerleave = () => (closeToPet = false)
+canvas.onpointerleave = () => {
+  closeToPet = false
+  garden?.pointer(null)
+}
 function attract(e) {
+  if (first?.active) return
+  if (garden) {
+    aim(e)
+    const p = pet.head.getWorldPosition(v())
+    garden.pointer(
+      ray.ray.at(Math.max(0, p.sub(ray.ray.origin).dot(ray.ray.direction) - 0.47), v()),
+    )
+  }
   const dx = (e.clientX - innerWidth / 2) / innerHeight
   const dy = e.clientY / innerHeight - 0.49
   if (Math.abs(dx) < 0.375 && Math.abs(dy) < 0.364) game.interest(dx * 3.7, dy * 3.7)
@@ -223,18 +251,20 @@ canvas.onpointerdown = (e) => {
   pointers.set(e.pointerId, { x: e.clientX, y: e.clientY })
   moved = pointers.size > 1 ? 9 : 0
   if (pointers.size > 1) return cancel()
+  if (first?.active) return
   aim(e)
   const hit = hits(pet.root)
   let item = null,
     nearest = hit?.distance ?? Infinity
   for (const p of env.pantry) {
-    if (!game.supplies.free(p)) continue
+    if (!p.root.visible || !game.supplies.free(p)) continue
     const d = hits(p.root)?.distance
     if (d < nearest) {
       nearest = d
       item = p
     }
   }
+  if (garden?.guest) return
   if (item) drag = { id: e.pointerId, item, active: false }
   else if (hit && !game.sleeping) {
     drag = {
@@ -263,14 +293,16 @@ canvas.onpointermove = (e) => {
       }
       return dragFood(e)
     }
-    if (!drag.active) drag.active = game.grab()
-    if (drag.active) {
-      dragPet(e)
+    if (!drag.active && !game.grab()) {
+      drag = null
       return
     }
+    drag.active = true
+    return dragPet(e)
   }
   if (old) scale(distance() / old)
   else if (moved > 5) {
+    if (first?.active) return first.look(dx,dy)
     yaw = T.MathUtils.clamp(yaw - dx * 0.004, -0.57, 0.57)
     pitch = T.MathUtils.clamp(pitch + dy * 0.004, 0.055, 0.617)
   }
@@ -312,12 +344,23 @@ canvas.onpointerup = (e) => {
   }
 }
 canvas.onwheel = (e) => scale(Math.exp(-e.deltaY * 0.001))
-const xr = initXR({ scene, world, renderer, env, game, person, pet, resize })
+const xr = initXR({
+  scene,
+  world,
+  camera,
+  display: garden?.display,
+  renderer,
+  env,
+  game,
+  person,
+  pet,
+  resize,
+})
 let last = 0
 renderer.setAnimationLoop((now, frame) => {
   const dt = Math.min(0.1, Math.max(0, (now - last) / 1000))
   last = now
-  const state = game.update(dt, !!frame, mobile && !frame)
+  const state = garden?.replica(dt, mobile) || game.update(dt, !!frame, mobile && !frame)
   panorama = T.MathUtils.damp(panorama, overview ? 1 : 0, 6.5, dt)
   const wide =
     state.mode === 'roam' || (state.mode === 'hold' && (!state.onHand || state.lift < 0.94))
@@ -328,7 +371,10 @@ renderer.setAnimationLoop((now, frame) => {
     2.3,
     dt,
   )
+  garden?.update(now, dt, state, !!frame)
   if (frame) xr.update(frame, state)
-  else view(state.lookout)
-  renderer.render(scene, camera)
+  else if (!garden) view(state.lookout)
+  garden?.publish(now, state)
+  if (!frame && garden) garden.camera.view(camera, state, dt, { yaw, pitch, zoom, panorama })
+  else renderer.render(scene, camera)
 })

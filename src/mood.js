@@ -51,6 +51,12 @@ export function temperament() {
     tick,
     grab,
     comfort,
+    restore(percent) {
+      if (Number.isFinite(percent)) energy = Math.max(0, Math.min(1, percent / 100))
+    },
+    get energy() {
+      return Math.round(energy * 100)
+    },
     get playful() {
       return !angry && energy > 0.32
     },

@@ -21,7 +21,9 @@ const titles = {
   reposition: '移位',
   end: '退出',
 }
-export function xrMenu(scene, world) {
+export function xrMenu(scene, world, display) {
+  const garden = document.body.classList.contains('garden')
+  const rows = display ? [...layout, ['time-minus', 'model-toggle', 'time-plus']] : layout
   const panel = group(scene)
   panel.name = 'care-panel'
   panel.visible = false
@@ -44,13 +46,13 @@ export function xrMenu(scene, world) {
   }
   const bg = plane(
     0.298,
-    0.254,
-    texture(768, 656, (c, w, h) => {
-      c.fillStyle = '#74442d'
+    display ? 0.303 : 0.254,
+    texture(768, display ? 782 : 656, (c, w, h) => {
+      c.fillStyle = garden ? '#15373bea' : '#74442d'
       c.beginPath()
       c.roundRect(0, 0, w, h, 55)
       c.fill()
-      c.strokeStyle = '#ffc787'
+      c.strokeStyle = garden ? '#8bfdd7' : '#ffc787'
       c.lineWidth = 6
       c.beginPath()
       c.roundRect(6, 6, w - 12, h - 12, 50)
@@ -69,6 +71,7 @@ export function xrMenu(scene, world) {
     }),
     13,
   )
+  if (display) bg.position.y = -0.0245
   const grip = group(panel, 0, 0.102, 0)
   grip.name = 'panel-grip'
   let anchored = false,
@@ -79,7 +82,7 @@ export function xrMenu(scene, world) {
       maps.set(
         text,
         texture(256, 124, (c, w, h) => {
-          c.fillStyle = '#fff6df'
+          c.fillStyle = garden ? '#dcfff1' : '#fff6df'
           c.beginPath()
           c.roundRect(0, 0, w, h, 36)
           c.fill()
@@ -92,9 +95,9 @@ export function xrMenu(scene, world) {
       )
     return maps.get(text)
   }
-  const controls = layout.flatMap((row, j) =>
+  const controls = rows.flatMap((row, j) =>
     row.map((id, i) => {
-      const b = plane(0.088, 0.043, label(titles[id]), 14)
+      const b = plane(0.088, 0.043, label(titles[id] || display.timerLabel(id)), 14)
       b.position.set((i - 1) * 0.094, 0.059 - j * 0.049, 0.001)
       b.name = id
       return b
@@ -117,11 +120,13 @@ export function xrMenu(scene, world) {
     world.localToWorld(panel.position.set(0, menuHeight, platform.centerZ))
     const eye = v().copy(viewer.transform.position)
     panel.lookAt(eye)
+    display?.anchor(world, eye)
     // 放在较远的桌面上也能看清字，靠近时仍然保留原来的按钮大小。
     panel.scale.setScalar(T.MathUtils.clamp(panel.position.distanceTo(eye) / 0.8, 1, 1.5))
     panel.updateMatrixWorld(true)
   }
   function reset() {
+    display?.hide()
     anchored = false
     drag = null
     bg.material.color.set(0xffffff)
@@ -131,6 +136,11 @@ export function xrMenu(scene, world) {
     if (drag && !inputs.includes(drag.owner)) stop()
     for (const b of controls) {
       const id = b.name
+      if (!titles[id] && display) {
+        b.material.map = label(display.timerLabel(id))
+        b.material.color.set(id === 'model-toggle' ? 0x9ff3da : 0xc5e4de)
+        continue
+      }
       const enabled = id === 'sound' || id === 'music'
       const active = enabled
         ? audio[id]
@@ -196,6 +206,7 @@ export function xrMenu(scene, world) {
   }
   return {
     panel,
+    garden,
     update,
     point,
     touch,
