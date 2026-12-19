@@ -124,7 +124,7 @@ const tune = [
 ]
 const roots = [48, 43, 45, 41, 48, 45, 41, 48]
 const hz = (n) => 440 * 2 ** ((n - 69) / 12)
-export function soundtrack({ wheel, dig, bite, foodSize, kind, sleep }) {
+export function soundtrack({ scratch, snap, wheel, dig, bite, foodSize, kind, sleep }) {
   if (!ac || ac.state !== 'running') return
   const time = ac.currentTime
   if (audio.music) {
@@ -144,7 +144,16 @@ export function soundtrack({ wheel, dig, bite, foodSize, kind, sleep }) {
       next += 0.352
     }
   }
-  const id = wheel > 0.08 ? 'wheel' : dig > 0.2 ? 'dig' : bite > 0.36 && foodSize > 0.08 ? kind : ''
+  const id =
+    scratch > 0.1
+      ? 'defend'
+      : wheel > 0.08
+        ? 'wheel'
+        : dig > 0.2
+          ? 'dig'
+          : bite > 0.36 && foodSize > 0.08
+            ? kind
+            : ''
   if (id !== last) {
     crunches = 0
     last = id
@@ -152,7 +161,11 @@ export function soundtrack({ wheel, dig, bite, foodSize, kind, sleep }) {
   }
   if (!id || time < due || !audio.sound) return
   const jitter = 0.92 + Math.random() * 0.16
-  if (id === 'wheel') {
+  if (id === 'defend') {
+    rustle(time, 2400 * jitter, 0.075, 0.064)
+    if (snap > 0.45) note(780 * jitter, time + 0.035, 0.051, 0.038, 310)
+    due = time + 0.17 * jitter
+  } else if (id === 'wheel') {
     rustle(time, 710 * jitter, 0.21, 0.092 * wheel)
     note(238 * jitter, time, 0.085, 0.048 * wheel, 137)
     note(1080, time + 0.024, 0.044, 0.014 * wheel, 830)

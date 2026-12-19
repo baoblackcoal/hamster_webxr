@@ -143,7 +143,12 @@ try {
   await snap('relocate')
   await move(right, 0.21, -0.14, -0.36)
   await pinch()
-  await move(right, 0, -0.09, -0.66, 'index-tip')
+  // 栗子醒来后停在屋门口。重放活动台时仍按栗子的实际位置找它。
+  const here = await page.evaluate(() => {
+    const face = scene.getObjectByName('mochi-head')
+    return face.getWorldPosition(face.position.clone()).toArray()
+  })
+  await move(right, ...here, 'index-tip')
   await pause(200)
   await pinch()
   await state('hold')

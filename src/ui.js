@@ -1,4 +1,4 @@
-import { foods } from './food'
+import { foods, refills } from './food'
 import { audio, unlock, toggle, play } from './audio'
 const pictures = {
   carrot:
@@ -55,8 +55,9 @@ export function controls(act, reset) {
         : []),
       '在栗子身旁移动鼠标，看看它会不会跟着你转头。点栗子摸摸它，点食盆喂瓜子，或从左上角喂食篮选胡萝卜、白菜和水，点跑轮陪它运动。也可以按数字键 1 到 5 选择下方动作。',
       '选「捧起」，等栗子跑到手边，再跳上手掌。在掌心也能喂食、摸摸、哄睡和唤醒，选「放下」让它自己跑回去。',
-      '点土盆添土，装满后再点邀请栗子刨土。把栗子拖到跑轮，它会自己决定跑不跑。连续抱它会生气，摸摸它或让它休息一下。',
-      '食物可以拖到垫上换位置，拖到嘴边就能喂它。瓜子逐颗补回。把栗子送到屋门口，偶尔能看到它坐在棉花窝里吃藏好的瓜子。点左下角看整个活动台，再点回到栗子身边。拖动空白处环顾，滚轮或双指缩放。',
+      '点土盆添土，装满后再点邀请栗子刨土。把栗子拖到跑轮，它会自己决定跑不跑。栗子背过身就是想休息。继续抓摸会让它挥爪、张嘴咬，先放下它，收回手，等它平静。',
+      '拖动食物可以换位置，拖到嘴边就能喂它。栗子吃掉或藏好的食物会从篮子里扣除。打开喂食篮就能免费模拟购买食物和倒水，头显里可点用完的那一格补给。补好后再点才会喂食。',
+      '把栗子送到屋门口，偶尔能看到它坐在棉花窝里吃藏好的瓜子。点左下角看整个活动台，再点回到栗子身边。拖动空白处环顾，滚轮或双指缩放。',
     )
   $('close').onclick = $('ok').onclick = () => dialog.close()
   $('reset').onclick = reset
@@ -72,6 +73,7 @@ export function controls(act, reset) {
   function open(show) {
     $('choices').hidden = !show
     $('tray').setAttribute('aria-expanded', show)
+    if (show) $('choices').scrollIntoView({ block: 'nearest' })
   }
   $('tray').onclick = () => open($('choices').hidden)
   for (const [id, name] of Object.entries(foods)) {
@@ -82,8 +84,17 @@ export function controls(act, reset) {
       act(id)
       open(false)
     }
-    $('choices').append(btn)
+    const buy = document.createElement('button')
+    buy.dataset.refill = id
+    buy.textContent = refills[id]
+    buy.onclick = () => act('refill-' + id)
+    $('choices').append(btn, buy)
   }
+  const note = document.createElement('small')
+  note.id = 'stock-note'
+  note.setAttribute('role', 'status')
+  note.textContent = '游戏内补给 · 免费'
+  $('choices').append(note)
   window.addEventListener('pointerdown', (e) => {
     if (!$('pantry').contains(e.target)) open(false)
   })
@@ -91,7 +102,12 @@ export function controls(act, reset) {
     const btn = document.createElement('button')
     btn.id = id
     btn.innerHTML = svg(pictures[id]) + '<span>' + names[i] + '</span>'
-    btn.onclick = () => act(id)
+    btn.onclick = () => {
+      if (id === 'feed' && btn.dataset.empty === 'true') {
+        if ($('drawer')?.hidden) $('settings').click()
+        open(true)
+      } else act(id)
+    }
     document.querySelector('nav').append(btn)
     buttons.push(btn)
   })
@@ -115,7 +131,7 @@ export function controls(act, reset) {
 export function active(id, care = '') {
   buttons.forEach((btn, i) => {
     btn.setAttribute('aria-pressed', id === btn.id || care === btn.id)
-    if (btn.disabled) return
+    if (btn.disabled || btn.dataset.empty === 'true') return
     btn.lastChild.textContent =
       id === 'hold' && i === 2
         ? '放下'

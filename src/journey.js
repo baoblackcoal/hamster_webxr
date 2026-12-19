@@ -10,7 +10,7 @@ const jumps = new Set(['down', 'onto', 'off', 'up', 'miss'])
 const gravity = 9.81 / 0.062
 
 // 所有坐标以垫子中心为原点。跳跃起点固定，中途收手时先落地再决定走向。
-export function journey() {
+export function journey(origin = v(), path) {
   let phase = 'approach',
     age = 0,
     duration = 0,
@@ -23,7 +23,9 @@ export function journey() {
     raisedBy = 0,
     last = ''
 
-  const pos = v(),
+  let access,
+    walked = 0
+  const pos = origin.clone(),
     from = v(),
     to = v(),
     edge = v(),
@@ -57,6 +59,10 @@ export function journey() {
     if (!last || (xr && contact && phase === 'approach' && age < 0.18)) {
       side = palm.x > 0 ? -1 : 1
       edge.set(side * 0.49, 0, front - 0.56)
+      if (path) {
+        edge.z = front - 0.89
+        if (!walked) access = path(edge)
+      }
       landing.set(side * 0.67, floor, front + 0.55)
     }
     last = phase
@@ -91,7 +97,15 @@ export function journey() {
     if (phase === 'approach') {
       caption = '先到垫子边看看'
       if (returning) begin('home')
-      else if (step(edge)) begin('down', landing)
+      else if (access) {
+        walked = Math.min(access.lengthXZ, walked + dt * 3.65)
+        const p = access.at(walked / (access.lengthXZ || 1))
+        pos.set(p.x, 0, p.z)
+        turn(p.heading, dt)
+        stride += dt * 19
+        walk = 1
+        if (walked >= access.lengthXZ) begin('down', landing)
+      } else if (step(edge)) begin('down', landing)
     } else if (phase === 'floor') {
       caption = '哒哒哒，跑到手边'
       if (returning) begin('back')
@@ -140,8 +154,15 @@ export function journey() {
       caption = '沿着垫边跑回去'
       if (step(landing, 4.15)) begin('up', edge)
     } else if (phase === 'home') {
-      caption = '跑回熟悉的小窝'
-      if (step(v(), 4.1)) {
+      caption = '回到刚才的地方'
+      if (access && walked > 0) {
+        walked = Math.max(0, walked - dt * 4.1)
+        const p = access.at(walked / (access.lengthXZ || 1))
+        pos.set(p.x, 0, p.z)
+        turn(p.heading + Math.PI, dt)
+        stride += dt * 21
+        walk = 1
+      } else if (step(origin, 4.1)) {
         turn(-0.12, dt)
         if (Math.cos(angle + 0.12) > 0.97) begin('done')
       }

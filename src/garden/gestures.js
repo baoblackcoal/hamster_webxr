@@ -69,26 +69,29 @@ export function gestures(game, life) {
     hand = null,
     stage = 0,
     at = null,
-    swat = false
+    resumed = 0,
+    facing = 0
   function begin(id, time) {
     trick = id
     start = time
     life.perform(id, time)
   }
-  function protest() {
+  function protest(elapsed = 0) {
     trick = ''
     stage = life.upset
+    resumed = elapsed
     at = null
-    swat = false
+    facing = owner
     game.stopForSpace()
   }
   function apply(p, mode, settled, clock, angle) {
     if (!life.upset) stage = 0
-    if ((mode !== 'idle' && !settled) || p.sleep > 0.3 || p.bite) return
+    if ((mode !== 'idle' && !settled) || (!stage && !life.upset && p.sleep > 0.3) || p.bite) return
+    if (life.upset) Object.assign(p, { sleep: 0, yawn: 0, stretch: 0, wash: 0 })
     if (stage) {
       if (at === null) {
-        at = clock
-        swat = stage === 2 && hand != null
+        at = clock - resumed
+        facing = hand ?? owner
       }
       const t = clock - at
       const onPalm = mode === 'hold'
@@ -100,14 +103,45 @@ export function gestures(game, life) {
         p.turn = 0.09 * Math.sin(t * 4)
         return note('back', '让我自己待一会儿吧', back)
       }
-      if (stage === 2 && t < 1.2) {
-        p.scratch =
-          swat && hand != null && t > 0.32 ? Math.sin(((t - 0.32) * pi * 2) / 0.88) ** 2 : 0
-        p.low = 0.24
-        return note(p.scratch ? 'scratch' : 'frown', '先别碰我啦！', hand ?? owner)
+      if (stage === 2 && t < 6.7) {
+        // 头朝最近的手，手离开后保持方向。掌上不移动重心。
+        if (hand !== null) facing = hand
+        const a = Math.max(0, t - 0.35)
+        const w = smooth(a, 0, 0.16) * (1 - smooth(a, 6.08, 6.35))
+        const beat = a * 2 * pi * 2.35 + 0.42 * Math.sin(a * 5.4)
+        const jaw = (1 - Math.cos(beat)) * 0.5
+        const thrust = (1 - Math.cos(beat - 1.12)) * 0.5
+        Object.assign(p, {
+          withdraw: onPalm ? 0 : smooth(t, 0, 0.41) * (1 - smooth(t, 1.18, 1.9)),
+          scratch: w,
+          swipe: a * 2 * pi * 2.75 + 0.37 * Math.sin(a * 7),
+          snap: w * jaw,
+          lunge: w * thrust,
+          low: 0.26 - 0.14 * w,
+          sleep: 0,
+          yawn: 0,
+          sniff: 0,
+          stretch: 0,
+          walk: 0,
+          tilt: 0.09 * w * Math.sin(beat * 0.6),
+          gaze: -0.13 * w * jaw,
+          turn: 0.14 * w * Math.sin(beat * 0.75),
+        })
+        const d = onPalm ? 0 : 0.095 * w * thrust
+        return note(
+          w ? 'scratch' : 'frown',
+          onPalm
+            ? '请让我回垫子上吧'
+            : hand !== null || p.withdraw > 0.5
+              ? '先把手拿开，好吗？'
+              : '我想自己静一静',
+          facing,
+          Math.sin(facing) * d,
+          Math.cos(facing) * d,
+        )
       }
-      if (stage === 2 && t < 3.9 && !onPalm) {
-        const u = (t - 1.2) / 2.7
+      if (stage === 2 && t < 9.4 && !onPalm) {
+        const u = (t - 6.7) / 2.7
         const d = 1.35 * Math.sin(pi * u) ** 2
         p.walk = Math.min(1, Math.abs(Math.sin(2 * pi * u)) * 1.8)
         p.stride = t * 32
@@ -120,7 +154,7 @@ export function gestures(game, life) {
           Math.cos(back) * d,
         )
       }
-      if (stage === 2 && onPalm && t < 3.9) return note('back', '我想回垫子上', back)
+      if (stage === 2 && onPalm && t < 9.4) return note('back', '我想回垫子上', back)
       stage = 0
     }
     if (trick) {
@@ -135,7 +169,7 @@ export function gestures(game, life) {
     if (life.upset) {
       p.angry = 1
       p.joy = 0
-      return { id: 'quiet', text: '给我一点时间，好吗？', angle: owner + 0.95 }
+      return { id: 'quiet', angry: true, text: '给我一点时间，好吗？', angle: owner + 0.95 }
     }
   }
   game.setGestures(apply)
@@ -145,6 +179,9 @@ export function gestures(game, life) {
     cancel() {
       trick = ''
     },
+    aim(yaw) {
+      hand = yaw
+    },
     get busy() {
       return !!stage || !!trick
     },
@@ -152,8 +189,7 @@ export function gestures(game, life) {
       const person = reading.target('person')
       const finger = reading.target('hand')
       if (at === null || !stage) owner = xr && person ? rotation + person.angle : 0
-      hand = finger && finger.distance < 13 ? rotation + finger.angle : null
-      if (stage === 2 && at !== null && hand !== null) swat = true
+      hand = finger && finger.distance < 13 && (xr || !stage) ? rotation + finger.angle : null
     },
   }
 }

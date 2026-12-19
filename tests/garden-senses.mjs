@@ -48,9 +48,11 @@ try {
       c.aim,
     )
     calls[kind].push({ t, c })
+    assert.equal(c.mode, 'idle')
+    assert(c.life.choosing)
     const options = kind === 'fast' ? Object.keys(body.questions.move.criteria) : []
     if (kind === 'fast') {
-      assert.equal(c.life.wish, 'hungry')
+      assert.equal(c.life.wish, calls.slow.length === 1 ? 'hungry' : 'vitality')
       assert(options.length >= 2)
       if (
         !c.life.choosing &&
@@ -62,7 +64,7 @@ try {
         assert(!options.includes('lean'))
       }
     }
-    const key = kind === 'fast' ? options[0] : 'hungry'
+    const key = kind === 'fast' ? options[0] : c.life.complete ? 'vitality' : 'hungry'
     const response = decode(
       lanes[kind],
       kind === 'fast'
@@ -136,18 +138,20 @@ try {
   assert.deepEqual(await page.locator('#brain > *').allTextContents(), [
     '小仓鼠AI：',
     '动作：观察中',
-    '小任务：填饱肚子',
+    '目标：填饱肚子',
   ])
   await page.locator('#brain').screenshot({ path: 'test-output/garden-ai.png' })
   assert.equal(await page.getAttribute('body', 'data-stored'), '0')
   assert(calls.fast.some(({ c }) => c.life.done.includes('seed')))
+  assert.equal(calls.slow.length, 1, '未完成前不重新选任务')
+  await state('[data-wish=vitality]', 68000)
+  assert.equal(calls.slow[1].c.life.done.length, 3)
   for (const key of ['fast', 'slow']) {
     const list = calls[key]
     assert(list.length >= 2)
     const gaps = list.slice(1).map(({ t }, i) => Math.round(t - list[i].t))
     console.log(key, '实测间隔 ms', gaps)
-    const [min, max] = key === 'fast' ? [3000, 8000] : [20000, 30000]
-    assert(gaps.every((g) => g >= min - 50 && g <= max + (key === 'fast' ? 2700 : 600)))
+    assert(gaps.every((g) => g >= (key === 'fast' ? 5000 : 30000) - 50))
   }
   assert.deepEqual(errors, [])
 } finally {

@@ -48,7 +48,7 @@ try {
       await pause(130)
     }
     await drag(
-      await point('pickup-carrot', [3.32, 0.28, 1.27]),
+      await point('pickup-carrot', [3.94, 0.28, 2.97]),
       await point('pickup-carrot', [0.13, 0, 1.32]),
     )
     const carrot = await page.evaluate(() =>
@@ -95,18 +95,20 @@ try {
     assert.equal((await data()).food, 'feed')
     await wait('phase', 'nest')
     assert.equal((await data()).pouch, '')
-    assert.equal((await data()).seeds, '20')
+    assert.equal((await data()).seeds, '19')
     console.log('从颊囊取出瓜子，在窝内咀嚼后睡着，没有再次消耗食盆库存')
     await page.reload()
     await action('idle')
-    await page.mouse.click(347, 566)
+    await page.waitForFunction(() => window.camera)
+    const soil = () => point('soil-pot', [-4.12,0.51,1.26])
+    await page.mouse.click(...(await soil()))
     await page.waitForFunction(() => Number(document.body.dataset.soil) >= 99)
-    await page.mouse.click(347, 566)
+    await page.mouse.click(...(await soil()))
     await action('dig')
     await pause(2900)
     await snap('dig')
     assert(Number((await data()).soil) < 93)
-    await page.mouse.click(261, 632)
+    await page.mouse.click(...(await point('soil-pot', [-4.88,0.41,1.46])))
     await page.waitForFunction(() => Number(document.body.dataset.soil) >= 99)
     console.log('点击土盆添土、进入土盆刨土、再添土通过')
     await page.reload()

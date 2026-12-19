@@ -1,3 +1,4 @@
+import { coatSurface } from './contact'
 import { forepaw, hindpaw } from './paws'
 import { serving } from './food'
 import * as T from 'three'
@@ -92,6 +93,9 @@ export function hamster(parent) {
   ball(nose, 0xffd6ca, -0.015, 0.014, 0.031, 0.014, 0.006, 0.004)
   const mouth = ball(head, 0x6f301d, 0, -0.102, 0.62, 0.082, 0.056, 0.021)
   ball(mouth, 0xf4836f, 0, -0.54, 0.68, 0.56, 0.35, 0.28)
+  const teeth = group(head)
+  teeth.name = 'warning-teeth'
+  for (const j of sides) box(teeth, 0xfff0cf, 0.028 * j, 0, 0, 0.051, 0.071, 0.034, 0.012)
   const food = serving(root)
   mouth.name = 'mouth'
   const bedding = Array.from({ length: 15 }, (_, i) =>
@@ -113,6 +117,9 @@ export function hamster(parent) {
       cover = 0,
       clap = 0,
       scratch = 0,
+      swipe = 0,
+      snap = 0,
+      lunge = 0,
       catchFly = 0,
       soil = false,
       low = 0,
@@ -189,7 +196,7 @@ export function hamster(parent) {
         0.44 * sleep -
         0.048 * joy +
         0.022 * wave * (bite + sniff),
-      0.137 + 0.36 * low - 0.05 * lookout,
+      0.137 + 0.36 * low - 0.05 * lookout + 0.123 * lunge,
     )
     if (garden) {
       head.position.y -= 0.078 * (1 - low) * (1 - sleep) + 0.23 * sleep
@@ -219,10 +226,16 @@ export function hamster(parent) {
     tuft.rotation.z = -0.075 + 0.06 * Math.sin(t * 3) + 0.17 * bounce + 0.15 * jump
     tuft.rotation.x = 0.11 * Math.sin(t * 2.3) + 0.145 * sniff
     nose.position.y = 0.057 + 0.006 * Math.sin(t * 22)
-    frown.visible = !!angry && bite < 0.2
-    mouth.visible = (bite > 0.1 && press < 0.36) || (!garden && joy > 0.3) || yawn > 0.12
+    frown.visible = !!angry && bite < 0.2 && snap < 0.09
+    mouth.visible =
+      snap >= 0.09 || (bite > 0.1 && press < 0.36) || (!garden && joy > 0.3) || yawn > 0.12
     mouth.scale.y = 0.038 + 0.038 * (0.5 + 0.5 * wave) + 0.082 * yawn
-    mouth.position.y = -0.105 - 0.062 * yawn
+    if (scratch) mouth.scale.y = 0.018 + 0.112 * snap
+    mouth.scale.x = 0.082 + 0.043 * snap
+    mouth.position.y = -0.105 - 0.062 * yawn - 0.038 * snap
+    mouth.position.z = 0.62 + 0.037 * scratch
+    teeth.visible = snap > 0.22
+    teeth.position.set(0, -0.093 + 0.03 * snap, 0.682)
     food.show(foodSize > 0 ? kind : null)
     food.rotation.x = kind === 'water' ? -0.5 * bite : 0
     food.scale.setScalar(foodSize)
@@ -361,10 +374,25 @@ export function hamster(parent) {
         )
       if (clap) paw.position.lerp(new T.Vector3(j * 0.081, 0.84, 0.56), clap)
       if (i === 0 && salute) paw.position.lerp(new T.Vector3(-0.6 + sway * 0.133, 1.2, 0.5), salute)
-      if (scratch) paw.position.lerp(new T.Vector3(j * 0.22, 0.59, 1.01), scratch)
+
       paw.rotation.z = j * (1 - grip) * (1.12 + 0.39 * low - 0.96 * wash)
       paw.rotation.x = 0.38 * (1 - Math.max(grip, wash, catchFly, low))
-      paw.grip(grip, lookout ? 0.3 : t * 15)
+      if (scratch) {
+        const phase = swipe + i * PI
+        const reach = (1 + Math.cos(phase)) * 0.5
+        const raise = -Math.sin(phase)
+        paw.position.lerp(
+          new T.Vector3(
+            j * (0.33 - 0.16 * reach + 0.073 * raise),
+            0.65 + 0.24 * raise + 0.1 * reach,
+            0.59 + 0.45 * reach + 0.08 * lunge,
+          ),
+          scratch,
+        )
+        paw.rotation.x -= scratch * (0.53 + 0.71 * raise)
+        paw.rotation.z += j * scratch * (0.24 + 0.47 * reach)
+      }
+      paw.grip(grip, scratch ? swipe + i * PI : lookout ? 0.3 : t * 15)
       const start = new T.Vector3(
         j * (0.317 - 0.05 * bite + 0.021 * lookout),
         0.976 - 0.425 * low - 0.25 * sleep + 0.155 * lookout,
@@ -382,5 +410,6 @@ export function hamster(parent) {
       )
     }
   }
-  return { pivot, root, head, pose, ground, mouth }
+  const surface = coatSurface({ root, head, body, ears, paws, face, tail })
+  return { pivot, root, head, pose, ground, mouth, surface }
 }

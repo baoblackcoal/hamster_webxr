@@ -1,21 +1,43 @@
 import { onPlatform } from './platform'
-import { foods } from './food'
+import { foods, refills } from './food'
 import { v } from './shapes'
 
-// 按实物保留位置与计时。菜单只在该品种一件都不剩时禁用。
-export function stock({ pantry, world, home, ride, soil, bowl }) {
+const saveKey = 'lizi.pantry.v1'
+const canStore = (value) =>
+  Array.isArray(value) && value.length <= 3 && value.every((s) => s === -1 || s === 1)
+// 一个物件对应一份库存。手持、排队、进食只暂时隐藏，入嘴才正式扣除。
+export function stock({ pantry, world, home, ride, soil, bowl }, seeds) {
   const entries = Object.keys(foods).map((id) => ({
     id,
     items: pantry.filter((p) => p.id === id),
-    buttons: [...document.querySelectorAll('[data-kind="' + id + '"],#' + id)],
+    button: document.querySelector('[data-kind="' + id + '"]'),
+    buy: document.querySelector('[data-refill="' + id + '"]'),
   }))
   const labels = {},
     point = v()
+  const water = pantry.find((p) => p.id === 'water')
+  const liquid = water.root.getObjectByName('liquid')
+  const main = document.getElementById('feed')
+  const note = document.getElementById('stock-note')
   let held = null,
     eating = null,
     pending = null
+  try {
+    const data = JSON.parse(localStorage.getItem(saveKey))
+    if (data?.spent?.length === pantry.length && canStore(data.seeds)) {
+      pantry.forEach((p, i) => (p.spent = data.spent[i] === true))
+      seeds.splice(0, seeds.length, ...data.seeds)
+    }
+  } catch {}
+  function save() {
+    try {
+      localStorage.setItem(saveKey, JSON.stringify({ spent: pantry.map((p) => p.spent), seeds }))
+    } catch {
+      note.textContent = '仅在本次游戏中保存'
+    }
+  }
   function free(p) {
-    return p !== held && p !== eating && p !== pending && !p.until
+    return p !== held && p !== eating && p !== pending && !p.spent
   }
   function find(id) {
     return pantry.find((p) => p.id === id && free(p))
@@ -24,8 +46,12 @@ export function stock({ pantry, world, home, ride, soil, bowl }) {
     held = null
   }
   function finish() {
-    if (eating) eating.until = performance.now() + 5000
     eating = null
+  }
+  function consume() {
+    if (!eating || eating.spent) return
+    eating.spent = true
+    save()
   }
   function reserve(id, item) {
     pending = item || find(id)
@@ -36,6 +62,22 @@ export function stock({ pantry, world, home, ride, soil, bowl }) {
     eating = pending?.id === id ? pending : find(id)
     pending = null
     return eating
+  }
+  function refill(id) {
+    const slots = []
+    for (const [i, p] of pantry.entries()) {
+      if (p.id !== id || !p.spent || p === eating) continue
+      p.spent = false
+      slots.push(i)
+      if (slots.length === (id === 'feed' ? 5 : 1)) break
+    }
+    if (slots.length) {
+      save()
+      update()
+      note.textContent =
+        id === 'water' ? '已倒满一杯水' : foods[id] + ' +' + slots.length + ' · 已补好'
+    }
+    return slots
   }
   function place(pos) {
     if (!held) return false
@@ -74,54 +116,78 @@ export function stock({ pantry, world, home, ride, soil, bowl }) {
     p.root.visible = true
     return true
   }
-  function update() {
-    const now = performance.now()
-    for (const { id, items, buttons } of entries) {
-      let count = 0,
-        next = Infinity
-      for (const p of items) {
-        if (p.until <= now) p.until = 0
-        p.root.visible = free(p)
-        if (p.root.visible) count++
-        if (p.until) next = Math.min(next, p.until)
-      }
-      if (id === 'feed' && document.body.dataset.seeds !== String(count))
-        document.body.dataset.seeds = count
-      const text = count
-        ? ''
-        : next !== Infinity
-          ? Math.ceil((next - now) / 1000) + '秒'
-          : held?.id === id
-            ? '手中'
-            : '进食中'
-      if (labels[id] === text) continue
-      labels[id] = text
-      for (const b of buttons) {
-        b.disabled = !count
-        b.lastChild.textContent = text || (b.id === 'feed' ? '喂食' : foods[id])
-        b.title = foods[id] + (text ? ' · ' + text : '')
-      }
+
+  function display(entry, text, missing) {
+    const { id, button, buy } = entry
+    if (labels[id] === text && entry.missing === missing) return
+    entry.missing = missing
+    const previous = Number(labels[id]) || 0
+    labels[id] = text
+    const count = Number(text) || 0
+    const empty = text === '已用完'
+    const amount = id === 'feed' ? Math.min(5, missing) : 1
+    const unit = id === 'feed' ? '颗' : id === 'water' ? '杯' : '份'
+    button.disabled = !count
+    button.lastChild.textContent = foods[id] + ' ' + (count || empty ? count : text)
+    button.title = count ? '喂' + foods[id] + ' · 还有' + count + unit : foods[id] + text
+    buy.disabled = !missing
+    buy.textContent = buy.disabled
+      ? count
+        ? '已备满'
+        : text
+      : id === 'feed'
+        ? '买 ' + amount + ' 颗'
+        : refills[id]
+    buy.setAttribute(
+      'aria-label',
+      refills[id] + (buy.disabled ? ' · ' + buy.textContent : ' ' + amount + unit),
+    )
+    if (id === 'feed') {
+      document.body.dataset.seeds = String(count)
+      main.dataset.empty = String(empty)
+      main.disabled = !count && !empty
+      main.lastChild.textContent = empty ? '补给' : count ? '喂食' : text
+      main.title = empty ? '瓜子用完了，打开喂食篮' : button.title
     }
+    if (empty || (count < previous && count > 0))
+      note.textContent = empty ? foods[id] + '用完啦 · 免费补给' : '游戏内补给 · 免费'
+  }
+  function update() {
+    for (const entry of entries) {
+      const { id, items } = entry
+      let count = 0,
+        missing = 0
+      for (const p of items) {
+        const ready = free(p)
+        if (ready) count++
+        if (p.spent && p !== eating) missing++
+        p.root.visible = ready || (p === water && p.spent && p !== eating)
+      }
+      const busy =
+        held?.id === id ? '手中' : pending?.id === id || eating?.id === id ? '进食中' : '已用完'
+      display(entry, count ? String(count) : busy, missing)
+    }
+    liquid.visible = !water.spent
   }
   return {
-    // 共享房间里使用控制端给出的库存状态与倒计时。
-    reflect(remote) {
-      for (const { id, buttons } of entries) {
-        const text = typeof remote[id] === 'string' ? remote[id].slice(0, 4) : ''
-        if (labels[id] === text) continue
-        labels[id] = text
-        for (const b of buttons) {
-          b.disabled = !!text
-          b.lastChild.textContent = text || (b.id === 'feed' ? '喂食' : foods[id])
-        }
+    reflect(remote, treats) {
+      for (const entry of entries) {
+        const text = String(remote[entry.id] || '已用完').slice(0, 4)
+        const missing = entry.items.filter((p) => treats[pantry.indexOf(p)]?.[5] === 1).length
+        display(entry, text, text === '进食中' || text === '手中' ? 0 : missing)
       }
+      liquid.visible = remote.water !== '已用完'
     },
-    resume() {
+    resume(treats) {
       held = pending = eating = null
-      for (const item of pantry) item.until = item.root.visible ? 0 : performance.now() + 5000
+      if (treats) pantry.forEach((p, i) => (p.spent = treats[i]?.[5] === 1))
       for (const id of Object.keys(labels)) delete labels[id]
       update()
+      save()
     },
+    save,
+    consume,
+    refill,
     labels,
     update,
     finish,
@@ -132,7 +198,7 @@ export function stock({ pantry, world, home, ride, soil, bowl }) {
     place,
     available: (id) => !!find(id),
     take(item) {
-      held = item
+      if (free(item)) held = item
     },
     get held() {
       return held

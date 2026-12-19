@@ -1,4 +1,5 @@
 import { Vector3 } from 'three'
+import { metresPerUnit } from '../platform'
 
 const names = {
   feed: '瓜子',
@@ -14,10 +15,11 @@ const names = {
   person: '伙伴',
 }
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v))
-const cm = 6.2
+const cm = metresPerUnit * 100
 // 全部测量先转换到活动台的本地坐标。XR 变换和相机缩放都不会改变食物之间的距离。
 export function senses({ pet, person, env, world, game }, notify) {
   const { pantry, home, ride, soil, flowers } = env
+  const routes = new WeakMap()
   const head = new Vector3(),
     base = new Vector3()
   const local = (o) => world.worldToLocal(o.getWorldPosition(new Vector3()))
@@ -163,7 +165,7 @@ export function senses({ pet, person, env, world, game }, notify) {
       nearby: [...people, ...distinct.slice(0, 6)].map(packet),
       focus,
       available: targets.filter(
-        (t) => t.item && t.distance <= 34 && (t.id === 'water' || !full) && resolve('forage', t),
+        (t) => t.item && (t.id === 'water' || !full) && resolve('forage', t),
       ),
       food: targets.find(
         (t) => t.item && t.distance < 27 && (t.id === 'water' || !full) && resolve('forage', t),
@@ -187,22 +189,19 @@ export function senses({ pet, person, env, world, game }, notify) {
     } else n = n || targets.find((t) => t.id !== 'butterfly')
     if (!n) return null
     const p = n.p.clone()
-    const d = Math.hypot(p.x, p.z)
     const offset = 0.81 + n.radius + (n.item && n.item.root.parent !== world ? 0.35 : 0)
-    const k = clamp((d - offset) / Math.max(d, 0.001), 0, 1)
-    // 不穿过土盆、屋子或跑轮去拿后面的食物。
-    if (n.item)
-      for (const o of [soil.root, home, ride.base]) {
-        const v = o.position
-        const u = clamp((p.x * v.x + p.z * v.z) / (d * d || 1), 0, k)
-        if (Math.hypot(p.x * u - v.x, p.z * u - v.z) < (o === soil.root ? 1.18 : 1.38)) return null
-      }
+    const cached = routes.get(n.item)
+    const path = game.path
+    const route =
+      cached?.path === path && cached.p.distanceTo(p) < 0.001 ? cached.route : path(p, offset)
+    if (n.item && (cached?.path !== path || route !== cached.route))
+      routes.set(n.item, { p, route, path })
+    if (!route) return null
     return {
-      x: p.x * k,
-      z: p.z * k,
+      ...route,
       item: n.item,
       consume: !!planned?.consume,
-      moved: () => local(n.item.center).distanceTo(p) > 0.19,
+      moved: () => !!n.item && local(n.item.center).distanceTo(p) > 0.19,
     }
   }
   game.targets(resolve)

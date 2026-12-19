@@ -86,7 +86,8 @@ button {
     background 0.22s;
   font-weight: 700;
 }
-button:focus-visible {
+button:focus-visible,
+.mode-links a:focus-visible {
   outline: 3px solid #359a99;
   outline-offset: 2px;
 }
@@ -508,6 +509,44 @@ nav button:disabled {
   cursor: default;
   transform: none;
 }
+#pantry #choices button {
+  min-height: 36px;
+  font-size: 13px;
+  padding: 4px 2px;
+  flex-direction: row;
+  border-radius: 11px;
+  white-space: nowrap;
+}
+#pantry #choices {
+  grid-template-columns: 1.22fr 1fr;
+}
+#pantry #choices svg {
+  width: 21px;
+  height: 21px;
+}
+#pantry #choices button[data-refill] {
+  background: #d9f0d9;
+  color: #315f4e;
+}
+#pantry #choices button[data-refill]:disabled {
+  opacity: 0.48;
+}
+#stock-note {
+  grid-column: 1 / -1;
+  text-align: center;
+  font-size: 12px;
+  padding: 3px 0;
+}
+@media (max-width: 760px), (max-height: 515px) {
+  #pantry #choices button {
+    font-size: 11px;
+    gap: 2px;
+  }
+  #pantry #choices svg {
+    width: 15px;
+    height: 15px;
+  }
+}
 
 #mood {
   position: fixed;
@@ -553,32 +592,53 @@ body.immersive #mood {
     padding: 6px 11px;
   }
 }
-#garden-link {
+.mode-links {
+  display: flex;
+  gap: inherit;
+}
+.mode-links a {
   display: grid;
   place-items: center;
   border-radius: 28px;
-  background: #18483f;
-  color: #e8fff1;
   box-shadow: var(--shadow);
   padding: 0 17px;
   height: 48px;
   font-weight: 700;
   text-decoration: none;
+  white-space: nowrap;
+}
+#garden-link {
+  background: #18483f;
+  color: #e8fff1;
 }
 #garden-link:hover {
   background: #26695c;
 }
-@media (max-width: 905px), (max-height: 570px) {
-  #garden-link {
+#hand-link {
+  background: #ffe0a3;
+  color: #623914;
+}
+#hand-link:hover {
+  background: #ffedc7;
+}
+@media (max-width: 960px), (max-height: 570px) {
+  .mode-links {
     position: fixed;
     right: 3%;
     top: 151px;
+    flex-direction: column;
+    align-items: flex-end;
+    gap: 8px;
+    pointer-events: none;
+  }
+  .mode-links a {
+    pointer-events: auto;
     height: 36px;
     font-size: 13px;
   }
 }
 @media (max-width: 720px), (max-height: 570px) {
-  #garden-link {
+  .mode-links {
     top: 110px;
   }
 }

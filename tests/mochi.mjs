@@ -38,7 +38,7 @@ try {
       rug = scene.getObjectByName('platform')
     const { x, z } = rug.scale
     return {
-      ratio: (x * z) / (3.145 ** 2 * 2 * 0.866),
+      ratio: (x * z) / (6.29 ** 2 * 0.866),
       fur:
         (body.children[0].geometry.attributes.position.count +
           head.children[0].geometry.attributes.position.count) /
@@ -70,13 +70,13 @@ try {
       const scenePoint = scene.position.clone().fromArray(coords).project(camera)
       return [((1 + scenePoint.x) * innerWidth) / 2, ((1 - scenePoint.y) * innerHeight) / 2]
     }, coords)
-  await page.mouse.move(...(await project([3.32, 0.26, 1.27])))
+  await page.mouse.move(...(await project([3.94, 0.26, 2.97])))
   await page.mouse.down()
-  await page.mouse.move(...(await project([4.93, 0, 1.83])), { steps: 8 })
+  await page.mouse.move(...(await project([7.12, 0, 1.83])), { steps: 8 })
   await page.mouse.up()
   const dest = await page.evaluate(() => scene.getObjectByName('pickup-carrot').position.toArray())
   console.log('摆放在扩展区域', dest)
-  assert(Math.abs(dest[0] - 4.93) < 0.12)
+  assert(Math.abs(dest[0] - 7.12) < 0.12)
   await page.setViewportSize({ width: 390, height: 844 })
   await pause(510)
   assert((await visible()) < 1)

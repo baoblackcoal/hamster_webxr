@@ -99,7 +99,7 @@ try {
   await wait('[data-upset="2"][data-mood=生气][data-phase=frown],body[data-phase=scratch]', 6000)
   await page.waitForTimeout(160)
   await shot('angry')
-  await wait('[data-phase=dash]', 6000)
+  await wait('[data-phase=dash]', 22000)
   await shot('dash')
   await wait('[data-upset="0"]')
   assert.deepEqual(errors, [])

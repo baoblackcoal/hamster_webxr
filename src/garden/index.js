@@ -7,6 +7,7 @@ import {
   wishesFor,
 } from '../../shared/garden-life.js'
 import { gardenLife } from './life'
+import { decisionLanes, nextDecision, startDecision, saveCadence, restoreCadence } from './cadence'
 import { progressPanel } from './progress'
 import { durations, modelSession, timeLabel } from './session'
 import { gestures } from './gestures'
@@ -86,18 +87,8 @@ export function createGarden(ctx) {
   const timer = modelSession()
   const motion = gestures(game, life)
   const memory = ['arrive']
-  const lanes = {
-    fast: { next: 0, count: 0, ok: 0, id: 'reflex', name: '快', min: 3000, maxGap: 8000 },
-    slow: {
-      next: 0,
-      count: 0,
-      ok: 0,
-      id: 'wish',
-      name: '千问',
-      min: 20000,
-      maxGap: 30000,
-    },
-  }
+  const lanes = decisionLanes()
+  let greetingUntil = 0
   let enabled = !!endpoint,
     plan = 'watch',
     reaction = '',
@@ -114,23 +105,24 @@ export function createGarden(ctx) {
     line = text
     until = performance.now() + ms
   }
-  function pause() {
+  function pause(keepCadence = false) {
     version++
     mission.clear()
     motion.cancel()
     life.cancel()
     reaction = ''
     data.goalPhase = data.goalTarget = ''
-    data.fast = data.slow = 'waiting'
+    data.fast = 'waiting'
+    data.slow = life.wish ? 'ready' : 'waiting'
     if (enabled) {
-      $('wish').textContent = '想一想'
+      $('wish').textContent = dreams[life.wish] || '想一想'
       $('reflex').textContent = '观察中'
     }
     for (const lane of Object.values(lanes)) {
-      if (lane === lanes.slow && lane.controller && !life.wish)
+      if (lane === lanes.slow && lane.controller)
         lane.next = Math.min(lane.next, performance.now() + 3500)
       lane.controller?.abort()
-      if (lane === lanes.fast) expedite(lane, performance.now())
+      if (lane === lanes.fast && keepCadence !== true) expedite(lane, performance.now())
     }
     if (lanes.slow.failure) data.slow = 'error'
     if (lanes.fast.failure) data.fast = 'error'
@@ -144,8 +136,7 @@ export function createGarden(ctx) {
   function record(id) {
     memory.push(id)
     if (memory.length > 8) memory.shift()
-    const now = performance.now()
-    expedite(lanes.fast, now + 100)
+    if (id === 'wave') greetingUntil = performance.now() + 3600
     if (id === 'grab') bond = Math.max(0, bond - 8)
     if (id === 'pet' || id === 'wave') bond = Math.min(100, bond + (id === 'pet' ? 12 : 4))
   }
@@ -179,7 +170,23 @@ export function createGarden(ctx) {
     return !!life.upset
   }
   function action(id, ...args) {
+    if (id.startsWith('refill-')) {
+      const slots = act(id)
+      life.restock(slots)
+      if (slots.length) {
+        expedite(lanes.fast, performance.now())
+        say(id === 'refill-water' ? '水杯满啦！' : '谢谢你，闻到香味啦！', 1800)
+      }
+      return slots
+    }
+    if (
+      ['feed', 'carrot', 'cabbage', 'water'].includes(id) &&
+      !args[0] &&
+      !game.supplies.available(id)
+    )
+      return false
     const release = id === 'hold' && game.mode === 'hold'
+    if (!release && life.upset && !['wave', 'pet', 'hold'].includes(id)) return false
     if (
       !release &&
       id !== 'sleep' &&
@@ -239,7 +246,7 @@ export function createGarden(ctx) {
     ctx,
     action,
     () => {
-      pause()
+      pause(true)
       refreshTimer()
     },
     {
@@ -253,6 +260,7 @@ export function createGarden(ctx) {
         enabled,
         timer: timer.save(),
         life: life.save(),
+        cadence: saveCadence(lanes, performance.now()),
       }),
       restore: (m) => {
         if (
@@ -270,7 +278,13 @@ export function createGarden(ctx) {
         if (Object.hasOwn(reflex, m.reaction)) reaction = m.reaction
         if (['feed', 'cabbage', 'carrot'].includes(m.lastSnack)) lastSnack = m.lastSnack
         life.restore(m.life)
+        if (life.upset) motion.protest(life.save().quiet)
         timer.restore(m.timer)
+        restoreCadence(lanes, m.cadence, performance.now())
+        for (const [kind, lane] of Object.entries(lanes)) {
+          data[kind + 'Calls'] = lane.count
+          data[kind + 'OK'] = lane.ok
+        }
         enabled = !!m.enabled && !!endpoint
       },
     },
@@ -390,7 +404,7 @@ export function createGarden(ctx) {
             : '本轮已结束'
         : data.slow === 'error' || data.fast === 'error'
           ? '双模型重连中'
-          : !lanes.slow.ok || !lanes.fast.ok
+          : (!lanes.slow.ok && !life.wish) || !lanes.fast.ok
             ? '双模型连接中'
             : '双模型'
     const brain = $('brain')
@@ -435,6 +449,18 @@ export function createGarden(ctx) {
       (t) => t.id !== 'feed' || !life.used(ctx.env.pantry.indexOf(t.item)),
     )
   }
+  function neededSupply() {
+    const empty = (id) => game.supplies.labels[id] === '已用完'
+    if (life.wish === 'hungry' && empty('feed')) return '买瓜子'
+    if (life.wish === 'balance' && life.done.includes('run')) {
+      const water = !life.done.includes('water'),
+        veg = !life.done.includes('veg')
+      if ((water && !empty('water')) || (veg && (!empty('carrot') || !empty('cabbage')))) return ''
+      if (water) return '倒水'
+      if (veg) return '买蔬菜'
+    }
+    return ''
+  }
   function lifePacket(reading) {
     return life.packet(
       [...new Set(availableFood(reading).map((t) => t.id))],
@@ -475,8 +501,17 @@ export function createGarden(ctx) {
     }
     const activity = activities[id]
     const candidates = availableFood(latest)
+    // 前两颗就近取食，最后一颗优先沿线索走到外圈，随时尊重玩家移动后的实物位置。
+    const trail =
+      activity === 'forage' && life.wish === 'hungry' && life.done.length === 2
+        ? candidates.find(
+            (t) =>
+              t.id === 'feed' && Math.hypot(t.p.x, t.p.z) > 5.7 && t.item.root.parent === world,
+          )
+        : null
     const food =
-      activity === 'forage'
+      trail ||
+      (activity === 'forage'
         ? candidates.find((t) =>
             id === 'sip'
               ? t.id === 'water'
@@ -484,14 +519,21 @@ export function createGarden(ctx) {
                 ? ['carrot', 'cabbage'].includes(t.id)
                 : t.id === 'feed',
           )
-        : latest.food
+        : latest.food)
     if (activity === 'forage' && !food) return false
     const request = { ...latest, food, consume: activity === 'forage' && life.wish === 'hungry' }
+    if (id === 'butterfly') request.butterfly = latest.target('butterfly')
     if (!mission.assign(activity, request, { ...now, food: food?.id || '' })) return false
     plan = activity
     if (activity === 'forage' && performance.now() >= until)
       say(
-        id === 'sip' ? '去喝一口水' : id === 'nibble' ? '这片菜叶脆不脆？' : '好香，闻到瓜子了！',
+        id === 'sip'
+          ? '去喝一口水'
+          : id === 'nibble'
+            ? '这片菜叶脆不脆？'
+            : trail
+              ? '花丛边还有一颗！'
+              : '好香，闻到瓜子了！',
         1600,
       )
     const aim = mission.current.target
@@ -511,9 +553,7 @@ export function createGarden(ctx) {
     const timer = setTimeout(() => controller.abort(), fast ? 7500 : 15500)
     const now = performance.now()
     lane.controller = controller
-    lane.last = now
-    lane.backoff = 0
-    lane.next = now + lane.min + Math.random() * (lane.maxGap - lane.min - 400)
+    startDecision(lane, now)
     data[kind + 'Calls'] = ++lane.count
     const el = $(lane.id)
     if (fast && data.fast !== 'ready') el.textContent = '观察中'
@@ -558,11 +598,14 @@ export function createGarden(ctx) {
       lane.failure = ''
       lane.errors = 0
       if (fast) {
-        const choosing = companion.life.choosing
         const accepted =
           token === mission.epoch &&
+          !life.complete &&
+          !latest.interrupt &&
+          !game.supplies.held &&
+          performance.now() >= greetingUntil &&
           typeof key === 'string' &&
-          (choosing ? executeStep(key, companion) : mission.apply(key, token, companion))
+          executeStep(key, companion)
         if (!accepted) {
           data.fast = 'stale'
           el.textContent = '观察中'
@@ -570,14 +613,12 @@ export function createGarden(ctx) {
           return
         }
         reaction = key
-        const text = choosing ? stepName(key) : reflex[key]
-        el.textContent =
-          key === 'turn' && companion.aim ? text + perception.name(companion.aim) : text
+        el.textContent = stepName(key)
       } else {
-        if (!mission.ready || motion.busy) life.schedule(key)
-        else life.choose(key)
+        life.choose(key)
         expedite(lanes.fast, performance.now())
       }
+      lane.accepted = performance.now()
       data[kind] = 'ready'
       data[kind + 'OK'] = ++lane.ok
       data[kind + 'Choice'] = key
@@ -613,10 +654,27 @@ export function createGarden(ctx) {
       upset: String(life.upset),
     }))
       if (data[k] !== v) data[k] = v
+    if (life.upset) {
+      const action =
+        { back: '转身回避', scratch: '挥爪、咬合', dash: '快步躲开', frown: '皱起眉头' }[
+          data.phase
+        ] || '平复心情'
+      if ($('reflex').textContent !== action) $('reflex').textContent = action
+      if ($('wish').textContent !== name) $('wish').textContent = name
+      return
+    }
     if (!enabled) return
     if (data.fast === 'error') {
       const label = retryLabel(lanes.fast)
       if ($('reflex').textContent !== label) $('reflex').textContent = label
+    } else if (
+      life.complete &&
+      data.fast === 'ready' &&
+      game.mode === 'idle' &&
+      !motion.busy &&
+      mission.ready
+    ) {
+      if ($('reflex').textContent !== '歇一歇') $('reflex').textContent = '歇一歇'
     } else if (!life.wish && !life.upset && $('reflex').textContent !== '观察中') {
       $('reflex').textContent = '观察中'
     }
@@ -650,7 +708,7 @@ export function createGarden(ctx) {
         ' 厘米'
       if ($('nearby').textContent !== text) $('nearby').textContent = text
     }
-    const due = []
+    let due
     if (reading) {
       latest = reading
       liveFrame = state
@@ -662,6 +720,8 @@ export function createGarden(ctx) {
       const upset = life.upset
       life.tick(dt, state, full)
       if (upset && !life.upset) {
+        pause()
+        if (!enabled) $('brain').dataset.status = ''
         say('我好多了，慢慢来吧')
         expedite(lanes.fast, time)
       }
@@ -670,41 +730,36 @@ export function createGarden(ctx) {
       const phase = mission.current?.phase
       if (phase && phase !== before) {
         if (phase === 'blocked') $('reflex').textContent = '东西挪走啦，再找找'
-        if (phase === 'finish' && mission.current.id === 'sniff' && mission.current.instant)
-          life.earn('sniff')
-        expedite(lanes.fast, time)
+        if (phase === 'finish' && mission.current.instant) life.earn(mission.current.id)
+        if (phase === 'blocked') expedite(lanes.fast, time)
       }
-      if (mission.ready && !motion.busy) life.settle()
-      const busy =
-        state.sleeping ||
-        state.care ||
-        state.travel ||
-        state.mode === 'sleep' ||
-        (state.mode !== 'idle' && !state.auto && !(state.mode === 'hold' && state.onHand))
-      const available = (lane) => !lane.controller && time >= lane.next
-      if (enabled && !busy) {
-        if (available(lanes.slow)) due.push(['slow', lanes.slow])
-        if (
-          life.wish &&
-          !life.upset &&
-          !motion.busy &&
-          available(lanes.fast) &&
-          !state.pose.bite &&
-          (!mission.ready || state.mode === 'idle' || state.onHand)
-        )
-          due.push(['fast', lanes.fast])
+      // 进度可能在咀嚼或跑轮途中就达标。先等当前动作结束。
+      const free =
+        mission.ready &&
+        !motion.busy &&
+        state.mode === 'idle' &&
+        !state.lookout &&
+        !game.supplies.held &&
+        !reading.interrupt &&
+        time >= greetingUntil
+      const missing = !life.complete && !life.upset && free ? neededSupply() : ''
+      if (enabled && missing) {
+        const label = '等你' + missing
+        if ($('reflex').textContent !== label) $('reflex').textContent = label
       }
+      if (enabled && !missing) due = nextDecision(lanes, time, life, free)
       if (
         motion.busy ||
         life.upset ||
-        (enabled && (lanes.slow.controller || due.length || (life.wish && data.fast !== 'error')))
+        (enabled && (lanes.slow.controller || due || (life.wish && data.fast !== 'error')))
       ) {
         game.guide(
           0.5,
-          !motion.busy &&
+          free &&
             !life.upset &&
-            mission.ready &&
-            !reading.interrupt &&
+            !due &&
+            !lanes.fast.controller &&
+            !lanes.slow.controller &&
             (ctx.env.flowers.swooping || lanes.fast.next - time > 1800),
         )
       }
@@ -716,8 +771,8 @@ export function createGarden(ctx) {
     const previewDue = xr
       ? !monitor.panel.visible || time - seen >= 150
       : !$('binoculars').hidden && time - seen >= 230
-    if (due.length || previewDue) {
-      eyes.capture(!xr || due.length > 0)
+    if (due || previewDue) {
+      eyes.capture(!xr || !!due)
       seen = time
     }
     if (xr) monitor.update()
@@ -729,12 +784,12 @@ export function createGarden(ctx) {
       if (prev === 'wheel' && state.mode === 'idle') say('跑热啦，想喝口水')
       prev = state.mode
     }
-    if (due.length) {
+    if (due) {
       const images = eyes.snapshot()
       refreshTimer()
-      if (enabled) for (const [kind, lane] of due) think(kind, lane, state, images, reading)
+      if (enabled) think(due, lanes[due], state, images, reading)
     }
-    const message = time < until ? line : state.caption
+    const message = !life.upset && time < until ? line : state.caption
     state.companion = message
     if ($('caption').textContent !== message) $('caption').textContent = message
   }

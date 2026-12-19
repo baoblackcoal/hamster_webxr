@@ -3,6 +3,7 @@ import { cradle } from './hands'
 import { lens } from './lens'
 import { firstPerson } from './first-person'
 import { $ } from '../ui'
+import { overviewSpan } from '../platform'
 
 const { damp, lerp, clamp } = T.MathUtils
 const v = (...x) => new T.Vector3(...x)
@@ -28,13 +29,19 @@ export function director({ scene, world, renderer, pet, person, env }) {
     const aspect = camera.aspect
     const palm = mode === 'hold' && onHand
     const sleepingInNest = mode === 'sleep' && stage !== 'leaving'
-    const near = mode === 'pet' || mode === 'feed'
+    const defending = stage === 'scratch' || stage === 'frown'
+    const near = mode === 'pet' || mode === 'feed' || mode === 'carry' || !!pose.withdraw
     const run = mode === 'wheel' || mode === 'dig'
     const traveling = mode === 'hold' && !onHand
     const landscape = aspect >= 1
     const crowd = clamp(1.3 - aspect, 0, 1)
     const welcomeMode =
-      performance.now() < visitUntil && !palm && !traveling && !near && !sleepingInNest
+      performance.now() < visitUntil &&
+      !defending &&
+      !palm &&
+      !traveling &&
+      !near &&
+      !sleepingInNest
     visitor = damp(visitor, welcomeMode || mode === 'wheel' ? 1 : 0, 3.1, dt)
     person.wave(welcomeMode ? visitor : 0)
     person.g.visible = !palm && (visitor > 0.004 || near || traveling)
@@ -52,6 +59,7 @@ export function director({ scene, world, renderer, pet, person, env }) {
       person.neck.visible = true
       person.arm.visible = true
     }
+    person.protect(pet, state)
     const root = pet.root.getWorldPosition(v())
     hands.visible = !!palm
     if (palm) {
@@ -63,16 +71,16 @@ export function director({ scene, world, renderer, pet, person, env }) {
       if (data.shot !== 'first') data.shot = 'first'
       return first.draw(dt, aspect)
     }
-    const close = palm || near || run || sleepingInNest
+    const close = defending || palm || near || run || sleepingInNest
     const framingGoal = close ? 1 : 0
     framing = damp(framing, framingGoal, 3.6, dt)
-    const wide = Math.max(5.85, 10.8 / aspect)
+    const wide = Math.max(6.18, 11.6 / aspect)
     let height = landscape ? Math.min(7.7, wide) : Math.min(10.1, 5.15 / aspect)
-    let aim = v(0, 1.75, 0)
+    let aim = v(root.x, 1.75, root.z)
     let elevation = 0.252,
       offset = 0
     if (welcomeMode) {
-      aim.set(-0.97 + crowd * 0.48, 1.65, 0)
+      aim.set(root.x - 0.97 + crowd * 0.48, 1.65, root.z)
       height = landscape ? 5.25 : 7.7
       elevation = 0.162
     } else if (traveling || mode === 'carry' || mode === 'return') {
@@ -85,6 +93,11 @@ export function director({ scene, world, renderer, pet, person, env }) {
       elevation = 0.235 + 0.04 * rest
       offset = -0.1 - 0.485 * rest
       height = lerp(3.0, 2.79, rest)
+    } else if (defending) {
+      aim.copy(root).add(v(-0.06, 1.02, 0.12))
+      height = 3.27
+      elevation = 0.145
+      offset = -0.28
     } else if (near) {
       aim.copy(root).add(v(-0.11, 1.22, 0.16))
       height = mode === 'feed' ? 2.78 : 2.7
@@ -107,11 +120,22 @@ export function director({ scene, world, renderer, pet, person, env }) {
     }
     if (!landscape && close) height = Math.max(height, 2.44 / aspect)
     if (!landscape && traveling) height = Math.max(height, 3.45 / aspect)
-    const speed = traveling ? 7.5 : mode === 'carry' ? 12 : 3.4
-    const size = lerp(height, Math.max(10.4, 14.75 / aspect), panorama)
+    const speed = traveling ? 7.5 : mode === 'carry' ? 12 : pose.walk > 0.05 ? 6.4 : 3.4
+    // 两块面板保持展开时，给左侧寻食区和右上方的屋顶留出视线。
+    const menu = !$('drawer').hidden,
+      eyes = !$('binoculars').hidden
+    const expanded = panorama > 0 && (menu || eyes)
+    const whole = overviewSpan(aspect)
+    const margin = expanded && landscape ? clamp((2.05 - aspect) * 0.47, 0.08, 0.28) : 0
+    const size = lerp(height, whole * (1 + margin), panorama)
     if (span === 0) span = size
     span = damp(span, size, speed, dt)
-    target.lerp(aim.lerp(v(0, 0.25, 1.3), panorama), 1 - Math.exp(-speed * dt))
+    const center = v(0, 0.25, 1.3)
+    if (expanded) {
+      center.y += whole * (landscape ? 0.162 : 0.117)
+      if (landscape && menu) center.x = -1.45
+    }
+    target.lerp(aim.lerp(center, panorama), 1 - Math.exp(-speed * dt))
     angle = damp(angle, offset * (1 - panorama), 3.4, dt)
     tilt = damp(tilt, lerp(elevation, 0.61, panorama), 3.6, dt)
     const a = yaw + angle,

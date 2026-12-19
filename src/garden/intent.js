@@ -19,6 +19,7 @@ export function intentions(game, senses) {
   function targetFor(id, observation) {
     if (places[id]) return observation.target(places[id])
     if (id === 'forage') return observation.food
+    if (id === 'watch' && observation.butterfly) return observation.butterfly
     if (id === 'watch' || id === 'greet') {
       if (['hand', 'person'].includes(observation.focus.id)) return observation.focus
       return observation.target('person') || observation.target('hand') || observation.focus
@@ -40,6 +41,10 @@ export function intentions(game, senses) {
     const { id, target, instant, since } = current
     if (instant) {
       current.phase = now - since > (state.onHand ? 3000 : 4700) ? 'finish' : 'engage'
+      if (id === 'watch' && target?.id === 'butterfly' && !reading.interrupt) {
+        const live = reading.locate(target)
+        if (live) game.interest(Math.sin(live.angle), live.pitch)
+      }
     } else {
       current.phase = game.goalPhase
       if (state.mode !== 'idle' && state.mode !== id && current.phase !== 'prepare') return block()

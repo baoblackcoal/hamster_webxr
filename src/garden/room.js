@@ -84,8 +84,9 @@ export function join({ renderer, world, env, pet, person, game }, onAction, onCh
     if (next === host) return
     host = next
     if (host && remote) {
-      game.supplies.resume()
+      pet.pivot.position.fromArray(remote.p)
       game.restore(remote.seeds, remote.state.energy)
+      game.supplies.resume(remote.treats)
       mind.restore(remote.mind)
       remote = null
     }
@@ -159,10 +160,11 @@ export function join({ renderer, world, env, pet, person, game }, onAction, onCh
       presence()
       if (!host || count < 2 || now - last < 110 || socket?.bufferedAmount > 18000) return
       last = now
-      const treats = env.pantry.map(({ root: r }) => [
+      const treats = env.pantry.map(({ root: r, spent }) => [
         ...r.position.toArray().map((x) => +x.toFixed(3)),
         +r.visible,
         +(r.parent === world),
+        +spent,
       ])
       send({
         type: 'pose',
@@ -205,6 +207,7 @@ export function join({ renderer, world, env, pet, person, game }, onAction, onCh
         mobile ? -1.785 : -2.074,
         handHeight,
         snack,
+        pose.withdraw,
       )
       const bowl = env.bowl.getObjectByName('bowl-contents')
       for (const [i, { root }] of env.pantry.entries()) {
@@ -215,7 +218,7 @@ export function join({ renderer, world, env, pet, person, game }, onAction, onCh
         root.position.fromArray(t)
         root.visible = !!t[3]
       }
-      game.supplies.reflect(state.stock)
+      game.supplies.reflect(state.stock, treats)
       soundtrack(pose)
       active(mode, care)
       if ($('bubble').childElementCount) $('bubble').replaceChildren()

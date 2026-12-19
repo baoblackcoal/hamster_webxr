@@ -24,6 +24,13 @@ async function tab() {
       console.log('response', r.status())
     }
   })
+  if (process.argv.includes('--supplies'))
+    await page.addInitScript(() => {
+      localStorage.setItem(
+        'lizi.pantry.v1',
+        JSON.stringify({ spent: Array(23).fill(true), seeds: [] }),
+      )
+    })
   await page.addInitScript(() => {
     window.__THREE_DEVTOOLS__ = new EventTarget()
     __THREE_DEVTOOLS__.addEventListener('observe', (e) => {

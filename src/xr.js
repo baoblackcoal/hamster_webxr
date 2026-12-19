@@ -3,7 +3,7 @@ import { $, panel, updateAudio } from './ui'
 import { audio, toggle } from './audio'
 import { serving, foods } from './food'
 import { xrMenu } from './xr-menu'
-import { platform, statusHeight } from './platform'
+import { metresPerUnit, platform, statusHeight } from './platform'
 import { feeding } from './xr-food'
 import { group, texture, v, add } from './shapes'
 import { createHand } from './xr-hand'
@@ -130,7 +130,21 @@ export function initXR({
     ),
   )
   target.rotation.x = -Math.PI / 2
-  const hint = label(cursor, '看向桌面，捏合放置', 0.34, 0.046)
+  const footprint = new T.Mesh(
+    new T.RingGeometry(0.987, 1, 128),
+    new T.MeshBasicMaterial({
+      color: 0x9bfce0,
+      transparent: true,
+      opacity: 0.82,
+      side: T.DoubleSide,
+    }),
+  )
+  footprint.name = 'platform-preview'
+  footprint.rotation.x = -Math.PI / 2
+  footprint.scale.set(platform.radiusX * metresPerUnit, platform.radiusZ * metresPerUnit, 1)
+  footprint.position.z = platform.centerZ * metresPerUnit
+  cursor.add(footprint)
+  const hint = label(cursor, '约 110 × 96 厘米 · 捏合放置', 0.43, 0.046)
   hint.position.y = 0.075
   cursor.visible = false
   const board = xrMenu(scene, world, display)
@@ -310,7 +324,16 @@ export function initXR({
     }
     if (action === 'drag') return
     if (foods[action] && !game.supplies.available(action)) {
-      message(foods[action] + ' · ' + game.supplies.labels[action])
+      if (game.supplies.labels[action] === '已用完') {
+        const added = game.act('refill-' + action)
+        message(
+          added?.length
+            ? action === 'water'
+              ? '水杯已倒满'
+              : foods[action] + ' +' + added.length + '，已补好'
+            : '正在补给',
+        )
+      } else message(foods[action] + ' · ' + game.supplies.labels[action])
       return
     }
     if (action === 'soil') {
@@ -430,7 +453,7 @@ export function initXR({
       tip &&
       input.hand &&
       !stateHolds(input) &&
-      pet.head.getWorldPosition(petCenter).distanceTo(tip) < (near ? 0.076 : 0.058)
+      pet.surface.near(tip, near ? 0.019 : 0.01)
     if (
       pressed &&
       placed &&
@@ -439,9 +462,13 @@ export function initXR({
       !poke &&
       !grab &&
       !board.moving &&
-      (onPet || pet.head.getWorldPosition(petCenter).distanceTo(pin) < 0.065) &&
-      game.grab()
+      !offering &&
+      (onPet || pet.surface.near(pin, 0.018))
     ) {
+      if (!game.grab()) {
+        g.hover = null
+        return false
+      }
       const offset = pet.pivot.position
         .clone()
         .add(pet.root.position)
@@ -508,6 +535,7 @@ export function initXR({
     const holding = game.mode === 'hold'
     const canInvite =
       !holding &&
+      state.mood !== '生气' &&
       !food.busy &&
       !board.moving &&
       !grab &&
@@ -570,8 +598,7 @@ export function initXR({
       session.addEventListener('end', restore, { once: true })
       session.addEventListener('select', select)
       world.visible = env.floor.visible = person.g.visible = renderer.shadowMap.enabled = false
-      world.scale.setScalar(0.062)
-      env.home.position.x = 3.69
+      world.scale.setScalar(metresPerUnit)
       await xr.setSession(session)
       if (session?.requestHitTestSource) {
         const current = session
@@ -646,6 +673,7 @@ export function initXR({
     }
     world.updateMatrixWorld(true)
     food.start(inputs)
+    pet.surface.update()
     let touching = false
     for (let i = 0; i < inputs.length && placed; i++) {
       if (processInput(frame, ref, inputs[i], i, now)) touching = true
@@ -740,6 +768,10 @@ export function initXR({
       }
       if (state.snack) offered.position.copy(follow).lerp(v(-0.57, 1.092, 0.77), state.reach)
     } else follow.set(0, 0, 0)
+    if (state.onHand) pet.surface.update()
+    for (let i = 0; i < inputs.length; i++) {
+      hands[i].protect(pet.surface, inputs[i] === holder && state.onHand)
+    }
     if (state.sleeping || state.mood === '生气') {
       setText(sleepTag, state.sleeping ? 'Z z z' : '生气啦')
       sleepTag.visible = true

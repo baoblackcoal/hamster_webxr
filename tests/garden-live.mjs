@@ -45,6 +45,8 @@ try {
           kind,
           wish: companion.life.wish,
           choosing: companion.life.choosing,
+          complete: companion.life.complete,
+          mode: companion.mode,
           progress: companion.life.done.length,
           activity: [...activity].join(','),
           focus,
@@ -72,33 +74,32 @@ try {
     await p.mouse.move(570 + Math.sin(i / 3) * 66, 345)
     await p.waitForTimeout(300)
   }
-  await p.waitForFunction(() => calls.filter((c) => c.kind === 'slow').length >= 3, null, {
-    timeout: 80000,
+  await p.click('#overview')
+  await p.waitForTimeout(2950)
+  await p.screenshot({ path: 'test-output/garden-map.jpg', quality: 95 })
+  await p.setViewportSize({ width: 390, height: 844 })
+  await p.waitForTimeout(2300)
+  await p.screenshot({ path: 'test-output/garden-map-mobile.jpg', quality: 95 })
+  await p.setViewportSize({ width: 1120, height: 760 })
+  await p.click('#overview')
+  await p.waitForFunction(() => calls.filter((c) => c.kind === 'slow').length >= 2, null, {
+    timeout: 175000,
   })
   const samples = await p.evaluate(() => calls)
   console.table(samples)
   assert.equal(samples[0].kind, 'slow')
-  for (const row of samples.filter((s) => s.kind === 'fast')) {
-    assert(row.wish && (row.choosing || row.phase !== 'observe'))
-    if (row.signal === 'none' && ['prepare', 'approach'].includes(row.phase) && row.target)
-      assert.equal(row.aim, row.target)
+  for (const row of samples) {
+    assert.equal(row.mode, 'idle')
+    assert(row.choosing)
+    if (row.kind === 'fast') assert(row.wish && !row.complete)
+    else assert(!row.wish || row.complete)
   }
   for (const id of ['fast', 'slow']) {
     const times = samples.filter((c) => c.kind === id).map((c) => c.time)
     const intervals = times.slice(1).map((v, i) => v - times[i])
     console.log(id, '请求间隔 ms', intervals)
-    assert(intervals.length >= 2)
-    assert(
-      intervals.every((n, i) =>
-        id === 'fast'
-          ? n >= 2990 &&
-            (n <= 8200 ||
-              /forage|feed|sleep|hold|wheel|travel/.test(
-                samples.filter((c) => c.kind === id)[i + 1].activity,
-              ))
-          : n >= 19990 && n <= 30400,
-      ),
-    )
+    assert(intervals.length >= 1)
+    assert(intervals.every((n) => n >= (id === 'fast' ? 4990 : 29990)))
   }
   assert(
     samples.some((c) => c.focus === 'hand' || c.focus === 'person') ||

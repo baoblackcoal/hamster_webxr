@@ -1,6 +1,7 @@
 import { ball, group, seed, cyl, ring, line, PI } from './shapes'
 
 export const foods = { feed: '瓜子', carrot: '胡萝卜', cabbage: '白菜', water: '清水' }
+export const refills = { feed: '买瓜子', carrot: '买胡萝卜', cabbage: '买白菜', water: '倒水' }
 
 // 食盘、指尖和仓鼠爪间使用同一种模型。水装在小瓷杯中。
 export function portion(parent, id) {
@@ -29,8 +30,11 @@ export function portion(parent, id) {
   if (id === 'water') {
     cyl(g, 0x76bddd, 0, -0.04, 0, 0.21, 0.25, 0.162)
     ring(g, 0xfff6de, 0, 0.086, 0, 0.2, 0.022).rotation.x = PI / 2
-    cyl(g, 0x47c9f0, 0, 0.084, 0, 0.18, 0.009)
-    ball(g, 0xe6fcff, -0.081, 0.094, 0.056, 0.063, 0.007, 0.018)
+    cyl(g, 0x366584, 0, 0.087, 0, 0.18, 0.005)
+    const liquid = group(g)
+    liquid.name = 'liquid'
+    cyl(liquid, 0x47c9f0, 0, 0.091, 0, 0.18, 0.009)
+    ball(liquid, 0xe6fcff, -0.081, 0.1, 0.056, 0.063, 0.007, 0.018)
     ring(g, 0xfff6de, 0.21, -0.016, 0, 0.076, 0.024)
     ball(g, 0xd5fdff, 0, 0, 0.208, 0.045, 0.061, 0.01)
   }

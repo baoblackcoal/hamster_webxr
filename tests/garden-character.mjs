@@ -91,11 +91,31 @@ assert.equal(show(5).id, 'frown')
 const paw = {}
 assert.equal(show(5.53, paw).id, 'scratch')
 assert(paw.scratch > 0.8 && paw.angry)
+let open = false,
+  bites = 0,
+  swipes = 0,
+  side = 0
+for (let i = 0; i < 600; i++) {
+  const p = {}
+  assert.equal(show(5.55 + i * 0.01, p).id, 'scratch')
+  assert(!p.bite && !p.foodSize)
+  if (p.snap > 0.6 && !open) bites++
+  open = p.snap > 0.6
+  const next = Math.sign(Math.cos(p.swipe))
+  if (next !== side) swipes++
+  side = next
+}
+assert(bites >= 12 && swipes >= 29)
+console.log('连续 6 秒咬合', bites, '次，左右挥爪交替', swipes, '次')
 const run = {}
-assert.equal(show(6.98, run).id, 'dash')
+assert.equal(show(12.38, run).id, 'dash')
 assert(run.stride > 30 && run.walk > 0.9)
-assert.equal(apply({}, 'hold', true, 7, 0).id, 'back')
-advance(11)
+assert.equal(apply({}, 'hold', true, 12.6, 0).id, 'back')
+advance(7, { angry: 1 })
+life.disturb(2)
+const quiet = {}
+assert.equal(show(14.45, quiet).angry, true)
+advance(4, quiet)
 assert.equal(life.upset, 0)
 life.choose('solitude')
 assert.equal(life.wish, 'delight')

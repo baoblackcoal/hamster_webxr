@@ -1,4 +1,6 @@
+import { homeReactions } from './home-reactions'
 import { feedingSide } from './pouches'
+import { overviewSpan } from './platform'
 import * as T from 'three'
 import { illuminate } from './light'
 import { group, v } from './shapes'
@@ -30,7 +32,7 @@ for (const [event, near] of [
   })
 }
 const scene = new T.Scene(),
-  camera = new T.PerspectiveCamera(27, 1, 0.5, 100)
+  camera = new T.PerspectiveCamera(27, 1, 0.5, 180)
 const world = group(scene)
 // 放置小屋前也需要照亮手部模型。
 illuminate(scene)
@@ -49,6 +51,7 @@ const garden = document.body.classList.contains('garden')
       game,
     })
   : null
+if (!garden) homeReactions(game, pet, world)
 const first = garden?.camera.first
 let yaw = 0,
   pitch = 0.181,
@@ -98,12 +101,8 @@ let widen = 0,
   bedside = 0,
   panorama = 0
 function view(lookout) {
-  const height = 5.41 * Math.max(1, Math.pow(1.49 / aspect, 0.59))
-  const span = T.MathUtils.lerp(
-    (1 + 0.49 * widen) * height,
-    Math.max(10.4, 14.75 / aspect),
-    panorama,
-  )
+  const height = 5.85 * Math.max(1, Math.pow(1.49 / aspect, 0.59))
+  const span = T.MathUtils.lerp((1 + 0.49 * widen) * height, overviewSpan(aspect), panorama)
   const dist = span / (2 * Math.tan((27 * Math.PI) / 360)) / zoom
   const elevation = T.MathUtils.lerp(
     pitch + 0.072 * widen,
@@ -111,8 +110,8 @@ function view(lookout) {
     panorama,
   )
   const target = v(0, 1.216 - 1.22 * widen + (height - 5.4) * 0.122, 0)
-  target.x = env.home.position.x * bedside * 0.82
-  target.z = -0.92 * bedside + 0.85 * widen
+  target.x = pet.pivot.position.x * (1 - 0.18 * bedside - 0.23 * widen)
+  target.z = pet.pivot.position.z * (1 - 0.52 * widen) + 0.64 * bedside + 0.85 * widen
   target.lerp(v(0, 0.26, 1.42), panorama)
   camera.position
     .set(
@@ -127,7 +126,6 @@ function view(lookout) {
   const fit = T.MathUtils.clamp((1.4 - aspect) / 0.94, 0, 1)
   person.neck.position.x = -3.08 + fit * 1.29 + 0.21 * lookout
   person.neck.position.y += fit * 0.185 - 0.12 * lookout
-  env.home.position.x = 3.94 - fit * 0.676
   const pos = pet.head
     .getWorldPosition(v())
     .add(v(0.422, 1.117 + 0.39 * panorama + 0.034 * Math.sin(performance.now() / 391), 0))
@@ -302,7 +300,7 @@ canvas.onpointermove = (e) => {
   }
   if (old) scale(distance() / old)
   else if (moved > 5) {
-    if (first?.active) return first.look(dx,dy)
+    if (first?.active) return first.look(dx, dy)
     yaw = T.MathUtils.clamp(yaw - dx * 0.004, -0.57, 0.57)
     pitch = T.MathUtils.clamp(pitch + dy * 0.004, 0.055, 0.617)
   }
@@ -338,7 +336,10 @@ canvas.onpointerup = (e) => {
     [person.arm, 'hold'],
   ]) {
     if (hits(thing)) {
-      game.act(id)
+      if (game.supplies.labels[id] === '已用完') {
+        if (id === 'water') game.act('refill-water')
+        else if (id === 'feed') $('feed').click()
+      } else game.act(id)
       return
     }
   }
@@ -363,7 +364,8 @@ renderer.setAnimationLoop((now, frame) => {
   const state = garden?.replica(dt, mobile) || game.update(dt, !!frame, mobile && !frame)
   panorama = T.MathUtils.damp(panorama, overview ? 1 : 0, 6.5, dt)
   const wide =
-    state.mode === 'roam' || (state.mode === 'hold' && (!state.onHand || state.lift < 0.94))
+    ['roam', 'dig', 'wheel', 'forage', 'return'].includes(state.mode) ||
+    (state.mode === 'hold' && (!state.onHand || state.lift < 0.94))
   widen = T.MathUtils.damp(widen, wide ? 1 : 0, 4.5, dt)
   bedside = T.MathUtils.damp(
     bedside,
@@ -373,7 +375,10 @@ renderer.setAnimationLoop((now, frame) => {
   )
   garden?.update(now, dt, state, !!frame)
   if (frame) xr.update(frame, state)
-  else if (!garden) view(state.lookout)
+  else if (!garden) {
+    view(state.lookout)
+    person.protect(pet, state)
+  }
   garden?.publish(now, state)
   if (!frame && garden) garden.camera.view(camera, state, dt, { yaw, pitch, zoom, panorama })
   else renderer.render(scene, camera)

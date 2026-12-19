@@ -1,0 +1,73 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta
+      name="viewport"
+      content="width=device-width,initial-scale=1,viewport-fit=cover"
+    />
+    <meta name="theme-color" content="#dce9e6" />
+    <title>栗子浏览器 · 微手势阅读</title>
+    <link rel="icon" href="/logo.svg" />
+    <link rel="stylesheet" href="/src/hand.css" />
+  </head>
+  <body>
+    <main>
+      <header>
+        <a href="/" title="返回栗子的小屋"
+          ><img src="/logo.svg" alt="" />栗子浏览器</a
+        >
+        <button id="start-xr">
+          <svg viewBox="0 0 24 24" aria-hidden="true">
+            <path
+              d="M3 7Q3 5 6 5h12q3 0 3 2l1 9q0 3-4 3l-5-4h-2l-5 4q-4 0-4-3zM7 10v2m10-2v2"
+            />
+          </svg>
+          进入 MR
+        </button>
+      </header>
+      <section class="window" aria-label="虚拟浏览器">
+        <nav aria-label="浏览工具">
+          <button data-target="back" title="后退（←）" aria-label="后退">
+            <svg viewBox="0 0 24 24"><path d="M20 12H4m7-7-7 7 7 7" /></svg>
+          </button>
+          <button data-target="forward" title="前进（→）" aria-label="前进">
+            <svg viewBox="0 0 24 24"><path d="M4 12h16m-7-7 7 7-7 7" /></svg>
+          </button>
+          <button data-target="home" title="目录" aria-label="目录">
+            <svg viewBox="0 0 24 24">
+              <path d="m3 10 9-8 9 8v10H3zM9 20v-7h6v7" />
+            </svg>
+          </button>
+          <div class="location">
+            <svg viewBox="0 0 24 24" aria-hidden="true">
+              <circle cx="12" cy="12" r="9" />
+              <ellipse cx="12" cy="12" rx="4" ry="9" />
+              <path d="M3 12h18" />
+            </svg>
+            <span id="address"></span>
+          </div>
+          <output id="progress" aria-label="阅读进度">0%</output>
+        </nav>
+        <article id="page" tabindex="0" aria-label="网页内容"></article>
+        <footer>
+          <span id="status" role="status"
+            >捏住右滑向下滚动，左滑向上滚动。</span
+          >
+          <button data-scroll="-1" aria-label="向上回看" title="向上回看">
+            <svg viewBox="0 0 24 24"><path d="m5 15 7-7 7 7" /></svg>
+          </button>
+          <button data-scroll="1" aria-label="向下阅读" title="向下阅读">
+            <svg viewBox="0 0 24 24"><path d="m5 9 7 7 7-7" /></svg>
+          </button>
+        </footer>
+      </section>
+      <p class="hint">
+        MR 中捏住拇指和食指，横移约 2
+        厘米，松开再滑。对准链接或工具栏，原地捏住再松开即可打开。
+      </p>
+    </main>
+    <canvas id="stage" aria-label="MR 虚拟浏览器面板"></canvas>
+    <script type="module" src="/src/hand-main.js"></script>
+  </body>
+</html>

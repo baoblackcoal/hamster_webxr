@@ -1,3 +1,4 @@
+import { handSurface } from './contact'
 import { serving } from './food'
 import * as T from 'three'
 import { ball, group, mesh, line, flower, blush, glow, shadow, sides, v, PI } from './shapes'
@@ -149,13 +150,59 @@ export function keeper(parent) {
   }
   const thumb = ball(palm, skin, -0.047, 0.019, 0.441, 0.488, 0.151, 0.176)
   thumb.rotation.y = -0.412
+  const surface = handSurface()
+  const skinParts = []
+  palm.traverse((o) => {
+    if (o.isMesh) skinParts.push(o)
+  })
+  arm.name = 'keeper-arm'
+  digits[0].name = 'stroking-finger'
+  const up = v(0, 1, 0),
+    away = v(-1, 0, 0),
+    forward = v(0, 0, 1),
+    down = v(0, -1, 0)
+  const lip = v(),
+    tip = v()
+  function protect(pet, state) {
+    if (!g.visible || !arm.visible) return
+    pet.surface.update()
+    arm.updateWorldMatrix(true, true)
+    if (state.pose.withdraw > 0.75) {
+      // 指腹靠近嘴边，合齿时缩手，实际接触距离交给同一套毛面碰撞限制。
+      const touch = T.MathUtils.smoothstep(state.pose.withdraw, 0.75, 1)
+      pet.mouth.getWorldPosition(lip)
+      tip.set(0.93, 0, 0).applyMatrix4(digits[0].children[0].matrixWorld)
+      lip.x += 0.075 - 0.18 * (1 - state.pose.snap)
+      lip.z += 0.024
+      arm.position.addScaledVector(lip.sub(tip), touch)
+      arm.updateWorldMatrix(true, true)
+    }
+    surface.clear()
+    for (const o of skinParts) surface.ellipsoid(o.matrixWorld)
+    const direction =
+      state.mode === 'pet'
+        ? up
+        : state.mode === 'feed' || state.pose.scratch
+          ? forward
+          : state.onHand || state.mode === 'carry'
+            ? down
+            : away
+    const correction = surface.push(pet.surface, null, direction)
+    arm.position.add(correction)
+    wrist.set(-1.17, 0.042, 0).applyQuaternion(arm.quaternion).add(arm.position)
+    elbow.set(-5.24, 0.469, Math.max(-0.32, wrist.z * 0.88 - 0.45))
+    upper(shoulder, elbow)
+    fore(elbow, wrist)
+  }
   const snack = serving(palm, 1.108, -0.032, -0.321)
   snack.scale.setScalar(0.89)
   snack.rotation.z = -0.704
   const garden = document.body.classList.contains('garden')
   let greeting = 0
   const shade = shadow(g, 0, 0.016, 0, 2.97, 1.678)
-  function pose(t, pet, action, mix, restX, petY, foodVisible) {
+  function pose(t, pet, action, mix, restX, petY, foodVisible, withdraw = 0) {
+    const grabbing = action === 'carry'
+    if (grabbing || withdraw) mix = grabbing ? 1 : withdraw
     const f = Math.sin(t * 1.431)
     neck.position.y = 2.36 + 0.038 * f + 0.144 * mix + (action === 'pet' ? 0.304 * mix : 0)
     neck.rotation.set(
@@ -165,12 +212,23 @@ export function keeper(parent) {
       'YXZ',
     )
     for (const eye of eyes) eye.scale.y = Math.sin(t * 1.323 + 2) > 0.997 ? 0.058 : 1
-    const holding = action === 'hold',
+    // 网页拖动时从腹部下方托起，手指环在身体外侧，避免悬在耳朵上。
+    const holding = action === 'hold' || grabbing,
       feeding = action === 'feed',
       stroking = action === 'pet'
-    const x = holding ? pet.x - 0.12 : pet.x - (feeding ? 1.663 : 0.97)
-    const y = holding ? petY - 0.29 : stroking ? 1.89 + 0.035 * Math.cos(t * 6) : 1.092
-    const z = holding ? pet.z : pet.z + (stroking ? 0.136 + 0.225 * Math.sin(t * 5) : 1.081)
+    const x = withdraw ? pet.x - 1.09 : holding ? pet.x - 0.12 : pet.x - (feeding ? 1.663 : 0.97)
+    const y = withdraw
+      ? 1.16
+      : holding
+        ? petY - 0.29
+        : stroking
+          ? 1.745 + 0.035 * Math.cos(t * 6)
+          : 1.092
+    const z = withdraw
+      ? pet.z + 1.15
+      : holding
+        ? pet.z
+        : pet.z + (stroking ? 0.54 + 0.155 * Math.sin(t * 5) : 1.081)
     arm.position.set(
       T.MathUtils.lerp(restX, x, mix),
       T.MathUtils.lerp(0.249, y, mix) + Math.sin(PI * mix) * (holding ? 0.025 : 0.4),
@@ -183,22 +241,20 @@ export function keeper(parent) {
     if (holding) arm.position.y += 0.081 * mix
     palm.rotation.x = holding ? -PI * mix : 0
     if (garden) {
-      const lift = action === 'idle' ? greeting : 0
+      const lift = action === 'idle' && !withdraw ? greeting : 0
       arm.position.lerp(v(-1.24 + 0.08 * Math.sin(t * 6.3), 1.76, -1.08), lift)
       arm.rotation.z = T.MathUtils.lerp(arm.rotation.z, 1.33 + 0.235 * Math.sin(t * 6.3), lift)
       palm.rotation.x += 1.56 * lift
     }
-    wrist.set(-1.17, 0.042, 0).applyQuaternion(arm.quaternion).add(arm.position)
-    elbow.set(-5.24, 0.469, Math.max(-0.32, wrist.z * 0.88 - 0.45))
-    upper(shoulder, elbow)
-    fore(elbow, wrist)
     for (let i = 0; i < 4; i++) {
       digits[i].rotation.z = -0.195 * (1 - mix) - mix * (holding ? 0.324 : !i ? 0.082 : 0.53)
       if (garden && action === 'idle') digits[i].rotation.z += (1.5 - i) * 0.147 * greeting
+      if (stroking) digits[i].rotation.z = -0.195 * (1 - mix) - mix * (i === 0 ? 0.47 : 0.17)
+      if (grabbing) digits[i].rotation.z = i === 0 || i === 3 ? -0.42 : -0.27
       digits[i].scale.x = 1 - (holding || i === 0 ? 0 : mix * 0.46)
     }
-    thumb.position.z = 0.441 - (feeding ? 0.604 * mix : 0)
-    thumb.position.x = -0.047 + (feeding ? 0.746 * mix : 0)
+    thumb.position.z = grabbing ? 0.56 : 0.441 - (feeding ? 0.604 * mix : 0)
+    thumb.position.x = grabbing ? -0.09 : -0.047 + (feeding ? 0.746 * mix : 0)
     snack.show(foodVisible)
     snack.rotation.z = foodVisible === 'water' ? 0 : -0.704
     shade.position.x = arm.position.x
@@ -207,6 +263,7 @@ export function keeper(parent) {
   }
   return {
     g,
+    protect,
     pose,
     neck,
     arm,

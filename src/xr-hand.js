@@ -1,3 +1,4 @@
+import { handSurface } from './contact'
 import * as T from 'three'
 import { add, v } from './shapes.js'
 
@@ -69,7 +70,25 @@ export function createHand(scene) {
     ),
   )
   marker.renderOrder = 28
+  const contact = handSurface()
+  const below = v(0, -1, 0)
+  function protect(surface, support) {
+    if (!root.visible) {
+      contact.reset()
+      return
+    }
+    // 用掌根确定来向。校正包括手指、指甲、腕和袖口，不改变关节原始输入。
+    root.updateWorldMatrix(true, true)
+    contact.clear()
+    contact.instances(bulbs)
+    contact.instances(bones, true)
+    const delta = contact.push(surface, palm, support ? below : null)
+    root.position.add(delta)
+    if (delta.lengthSq() > 0) marker.visible = false
+    root.updateMatrixWorld(true)
+  }
   const state = {
+    protect,
     root,
     joints,
     palm,
@@ -160,11 +179,13 @@ export function createHand(scene) {
       across.subVectors(index, pinky).normalize()
       normal.crossVectors(across, forward).normalize()
       // 食指侧与小指侧在左右手中互为镜像。Y 分量相对于 XR 空间的竖直方向。
-      state.palmUp = normal.y * (input.handedness === 'right' ? 1 : input.handedness === 'left' ? -1 : 0)
+      state.palmUp =
+        normal.y * (input.handedness === 'right' ? 1 : input.handedness === 'left' ? -1 : 0)
       for (let i = 1; i < chains.length; i++) {
         const base = joints[chains[i][1]],
           end = joints[chains[i].at(-1)]
-        if (base && end && offset.subVectors(end, base).dot(forward) > length * 0.33) state.extended++
+        if (base && end && offset.subVectors(end, base).dot(forward) > length * 0.33)
+          state.extended++
       }
       across.crossVectors(forward, normal)
       basis.makeBasis(across, forward, normal)
@@ -179,7 +200,15 @@ export function createHand(scene) {
         skin,
         palmRotation,
       )
-      part(bulbs, offset.copy(wrist).lerp(index, 0.45), 0.023, length * 0.437, 0.02, skin, palmRotation)
+      part(
+        bulbs,
+        offset.copy(wrist).lerp(index, 0.45),
+        0.023,
+        length * 0.437,
+        0.02,
+        skin,
+        palmRotation,
+      )
       part(bulbs, wrist, width * 0.405, 0.031, 0.02, skin, palmRotation)
       part(
         bulbs,

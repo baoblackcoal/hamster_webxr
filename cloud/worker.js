@@ -26,6 +26,10 @@ const allowed = [
   'wheel',
   'soil',
   'wave',
+  'refill-feed',
+  'refill-carrot',
+  'refill-cabbage',
+  'refill-water',
 ]
 export class Garden extends DurableObject {
   async fetch(request) {

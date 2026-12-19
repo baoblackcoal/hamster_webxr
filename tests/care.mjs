@@ -20,39 +20,6 @@ try {
     __THREE_DEVTOOLS__.addEventListener('observe', ({ detail: o }) => {
       if (o.isScene) window.scene = o
     })
-    window.timers = {}
-    window.addEventListener('DOMContentLoaded', () => {
-      new MutationObserver((records) => {
-        if (
-          records.some((r) => r.attributeName === 'data-food' && r.oldValue === 'feed') &&
-          document.body.dataset.phase === 'palm'
-        ) {
-          timers.feed = { start: performance.now() }
-        }
-        const seed = timers.feed
-        if (seed && !seed.elapsed && document.body.dataset.seeds === '20')
-          seed.elapsed = performance.now() - seed.start
-      }).observe(document.body, {
-        attributes: true,
-        attributeOldValue: true,
-        attributeFilter: ['data-food', 'data-seeds'],
-      })
-      const buttons = document.querySelectorAll('#choices [data-kind]')
-      new MutationObserver(() => {
-        for (const b of buttons) {
-          const key = b.dataset.kind
-          const prev = timers[key]
-          if (b.textContent.includes('5秒') && (!prev || prev.elapsed))
-            timers[key] = { start: performance.now() }
-          if (!b.disabled && prev && !prev.elapsed) prev.elapsed = performance.now() - prev.start
-        }
-      }).observe(document.getElementById('choices'), {
-        subtree: true,
-        childList: true,
-        attributes: true,
-        characterData: true,
-      })
-    })
     // 在 Web Audio 输出端旁接分析器，检测实际产生的音频波形。
     window.meters = []
     const connect = AudioNode.prototype.connect
@@ -118,6 +85,10 @@ try {
     await pause(700)
   }
   console.log('网页掌上喂食、睡醒、背景音乐、音效和静音波形通过')
+  // MR 用独立的一份初始库存，避免前面的掌上喂食提前用完食物。
+  await page.evaluate(() => localStorage.removeItem('lizi.pantry.v1'))
+  await page.reload()
+  await wait('action', 'idle')
   await page.addScriptTag({ path: 'node_modules/iwer/build/iwer.min.js' })
   await page.evaluate(() => {
     window.sim = new IWER.XRDevice(IWER.metaQuest3, { stereoEnabled: false })
@@ -163,7 +134,7 @@ try {
     return [scale.x * 2, scale.z * 2]
   })
   console.log('MR 台面实测宽、深（米）', size)
-  assert(Math.abs(size[0] - 0.78) < 0.003 && Math.abs(size[1] - 0.675) < 0.003)
+  assert(Math.abs(size[0] - 1.103) < 0.003 && Math.abs(size[1] - 0.955) < 0.003)
   const pointMenu = aimMenu(page, remote, h)
   const aim = async (id) => {
     await pointMenu(id)
@@ -203,6 +174,8 @@ try {
   await wait('action', 'idle')
   console.log('MR 右侧喂食后', await cheeks())
   assert.deepEqual(await cheeks(), [0, 2 / 3])
+  await page.evaluate(() => document.querySelector('[data-refill=feed]').click())
+  await wait('seeds', '20')
   console.log('菜单音乐开关、垫上手喂瓜子、嘴边松手不误触通过')
   await move([-0.13, -0.11, -0.37], 'grip', left, { palm: 'up', fingers: 'forward' })
   await wait('phase', 'palm')
@@ -214,7 +187,6 @@ try {
   await wait('sleeping', '')
   await pause(1200)
   for (const id of ['feed', 'carrot', 'cabbage', 'water']) {
-    await page.evaluate((id) => delete timers[id], id)
     let source = await position('pickup-' + id)
     const grab = async () => {
       await move(source)
@@ -258,7 +230,7 @@ try {
           carrot: [0.05, 0.32, 1.44],
           cabbage: [-0.8, 0.5, -1.15],
           // 将水杯放在旧垫面以外，再用手捏起。
-          water: [4.93, 0.5, 1.83],
+          water: [7.15, 0.5, 1.83],
         }
         return obj.parent.localToWorld(obj.position.clone().fromArray(local[id])).toArray()
       }, id)
@@ -288,25 +260,19 @@ try {
     await wait('food', '')
     console.log('MR 掌心喂食后', id, await cheeks())
     assert.deepEqual(await cheeks(), [1, 2 / 3])
-    await page.waitForFunction((id) => window.timers[id]?.start, id, { timeout: 2000 })
-    const inspect = () =>
-      page.evaluate(
-        (id) => ({
-          visible:
-            id === 'feed'
-              ? document.body.dataset.seeds === '20'
-              : scene.getObjectByName('pickup-' + id).visible,
-          disabled: document.querySelector('#choices [data-kind=' + id + ']').disabled,
-        }),
+    await pause(5500)
+    if (id === 'feed') {
+      assert.equal(await page.getAttribute('body', 'data-seeds'), '19')
+    } else {
+      assert(await page.isDisabled('[data-kind=' + id + ']'))
+      await aim(id)
+      await page.waitForFunction(
+        (id) => !document.querySelector('[data-kind=' + id + ']').disabled,
         id,
       )
-    await pause(4200)
-    assert.deepEqual(await inspect(), { visible: false, disabled: id !== 'feed' })
-    await page.waitForFunction((id) => window.timers[id]?.elapsed, id, { timeout: 2500 })
-    const elapsed = await page.evaluate((id) => window.timers[id].elapsed, id)
-    assert.deepEqual(await inspect(), { visible: true, disabled: false })
-    console.log('IWER 双手喂食，吃完至补充间隔（毫秒）', id, elapsed)
-    assert(elapsed >= 4880 && elapsed < 5500)
+      assert.equal(await page.getAttribute('body', 'data-food'), '')
+    }
+    console.log(id, '未自动补回，缺货时可从 MR 菜单手动补给')
   }
   await pose('pinch', left)
   await wait('action', 'idle')

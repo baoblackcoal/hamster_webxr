@@ -8,7 +8,6 @@ export function gardenLife() {
     upset = 0,
     tension = 0,
     quiet = 0,
-    pending = '',
     nextPerformance = null
   let exercise = 0,
     sleep = 0
@@ -17,14 +16,13 @@ export function gardenLife() {
     hungry: ['seed'],
     balance: ['water', 'veg', 'run'],
     vitality: ['run', 'rest'],
-    discover: ['sniff', 'roam', 'dig', 'cache'],
+    discover: ['sniff', 'roam', 'dig', 'cache', 'watch'],
     delight: Object.keys(performances),
     solitude: ['quiet'],
   }
   function choose(id) {
-    pending = ''
     if (!Object.hasOwn(dreams, id) || !!upset !== (id === 'solitude')) return
-    if (wish === id) return
+    if (wish === id && !complete) return
     wish = id
     done = []
     eaten.clear()
@@ -48,6 +46,7 @@ export function gardenLife() {
     if (kind === 'carrot' || kind === 'cabbage') earn('veg')
   }
   function disturb(amount) {
+    if (upset === 2) return false
     quiet = 0
     tension = Math.min(10, tension + amount)
     const stage = tension >= 6 ? 2 : tension >= 3.5 ? 1 : 0
@@ -56,7 +55,8 @@ export function gardenLife() {
     return true
   }
   function tick(dt, state, full) {
-    quiet += dt
+    // 等手中正在进行的照护和落地完成后，再开始计算防御和冷静时间。
+    if (!upset || state.pose.angry) quiet += dt
     if (!upset && quiet > 2) tension = Math.max(0, tension - dt * 0.78)
     if (upset && quiet > (upset === 2 ? 10 : 6)) {
       tension = 1
@@ -109,7 +109,6 @@ export function gardenLife() {
     )
       return
     wish = m.wish
-    pending = ''
     nextPerformance = null
     done = m.done.slice()
     complete = !!m.complete
@@ -129,15 +128,8 @@ export function gardenLife() {
     save,
     restore,
     earn,
-    schedule(id) {
-      pending = id
-    },
-    settle() {
-      if (pending) choose(pending)
-    },
     cancel() {
       nextPerformance = null
-      pending = ''
     },
     perform(id, clock) {
       nextPerformance = { id, until: clock + 1.65 }
@@ -162,6 +154,9 @@ export function gardenLife() {
     },
     used(slot) {
       return eaten.has(slot)
+    },
+    restock(slots) {
+      for (const slot of slots) eaten.delete(slot)
     },
     packet(foods, audience, choosing) {
       return { wish, done: [...done], complete, upset, foods, audience, choosing }

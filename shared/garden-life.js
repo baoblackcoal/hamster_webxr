@@ -28,6 +28,7 @@ export const steps = {
   nap: '进窝小睡',
   stroll: '探路散步',
   inspect: '闻闻附近',
+  butterfly: '观察蝴蝶',
   burrow: '刨土探宝',
   hideFood: '埋好存粮',
   groom: '洗洗脸',
@@ -44,6 +45,7 @@ export const activities = {
   nap: 'sleep',
   stroll: 'roam',
   inspect: 'sniff',
+  butterfly: 'watch',
   burrow: 'dig',
   hideFood: 'cache',
   groom: 'wash',
@@ -58,6 +60,7 @@ export const achievements = [
   'rest',
   'dig',
   'sniff',
+  'watch',
   'roam',
   'cache',
   'quiet',
@@ -129,6 +132,7 @@ export function nextSteps(c) {
     if (!done.includes('cache') && c.canCache) list.push('hideFood')
     if (!done.includes('roam')) list.push('stroll')
     if (!done.includes('sniff')) list.push('inspect')
+    if (!done.includes('watch') && !c.soil && !c.canCache) list.push('butterfly')
   }
   if (!list.length) return ['inspect', 'stroll']
   // 最后一项任务仍有两种节奏可选，避免连续做无关动作来拖延。

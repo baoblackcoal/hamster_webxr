@@ -1,4 +1,4 @@
-import { platform } from './platform'
+import { platform, gardenLayout } from './platform'
 import { garden, soilBath } from './garden'
 import { portion } from './food'
 import * as T from 'three'
@@ -60,11 +60,11 @@ function timber() {
     }
   })
   map.wrapS = map.wrapT = T.RepeatWrapping
-  map.repeat.set(2, 2)
+  map.repeat.set(3, 4)
   return map
 }
 function cottage(p) {
-  const home = group(p, 3.69, 0, -1.56)
+  const home = group(p, ...gardenLayout.home)
   home.rotation.y = -0.46
   home.name = 'cottage'
   const oak = 0xffc282,
@@ -145,9 +145,8 @@ function cottage(p) {
   batch(bed)
   return home
 }
-export const track = { x: 1.02, z: -3.18 }
 function wheel(p) {
-  const base = group(p, track.x, 0, track.z)
+  const base = group(p, ...gardenLayout.wheel)
   base.name = 'running-wheel'
   base.rotation.y = -0.07
   const mint = 0x73c7ae,
@@ -175,7 +174,7 @@ function wheel(p) {
   return { base, hoop }
 }
 function treats(p) {
-  const bowl = group(p, 2.123, 0, 1.093)
+  const bowl = group(p, ...gardenLayout.bowl)
   shadow(bowl, 0, 0.014, 0, 1.997, 1.429)
   cyl(bowl, 0xffac36, 0, 0.199, 0, 0.552, 0.36, 0.422)
   ring(bowl, 0xffc457, 0, 0.378, 0, 0.519, 0.068).rotation.x = PI / 2
@@ -195,11 +194,11 @@ function treats(p) {
 export function room(world) {
   const floor = mesh(
     world,
-    new T.PlaneGeometry(32, 17),
+    new T.PlaneGeometry(48, 48),
     new T.MeshStandardMaterial({ map: timber() }),
     0,
     -0.035,
-    3.52,
+    12,
   )
   floor.rotation.x = -PI / 2
   floor.castShadow = false
@@ -244,17 +243,17 @@ export function room(world) {
   function pickup(root, id, y = 0) {
     root.name = id === 'feed' ? 'seed-' + pantry.length : 'pickup-' + id
     const center = group(root, 0, y, 0)
-    pantry.push({ root, id, center, until: 0 })
+    pantry.push({ root, id, center, spent: false })
   }
   const seeds = bowl.getObjectByName('bowl-contents')
   for (const pip of seeds.children) pickup(pip, 'feed')
   group(bowl, 0, 0.5, 0)
-  for (const [id, x, z, size] of [
-    ['carrot', 3.32, 1.27, 1.94],
-    ['cabbage', 2.49, 2.48, 1.85],
-    ['water', -3.49, 1.34, 2.12],
+  for (const [id, size] of [
+    ['carrot', 1.94],
+    ['cabbage', 1.85],
+    ['water', 2.12],
   ]) {
-    const spot = group(world, x, 0, z)
+    const spot = group(world, ...gardenLayout[id])
     shadow(spot, 0, 0.014, 0, 1.49, 1.19)
     const item = portion(spot, id)
     item.position.y = id === 'carrot' ? 0.26 : 0.4
@@ -263,14 +262,7 @@ export function room(world) {
     if (id === 'water') item.rotation.x = 0.15
     pickup(spot, id, item.position.y)
   }
-  for (const [x, z] of [
-    [1.352, 1.45],
-    [1.16, 1.712],
-    [-0.82, 1.61],
-    [-0.51, 2.04],
-    [2.946, 0.267],
-    [-1.29, -1.912],
-  ]) {
+  for (const [x, z] of gardenLayout.seeds) {
     const loose = seed(world, x, 0.09, z, 0.93)
     loose.rotation.set(PI / 2, 0, Math.random() * 6)
     pickup(loose, 'feed')

@@ -173,6 +173,13 @@ nav button,
   font-size: 14px;
   margin: 12px 0 5px;
 }
+body.garden #pantry #choices button[data-refill] {
+  background: #97f4d6;
+  color: #153334;
+}
+body.garden #stock-note {
+  color: #ffdf9f;
+}
 #ai-card {
   background: #ffffff0f;
   border-radius: 15px;

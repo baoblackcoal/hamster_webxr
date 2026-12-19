@@ -80,7 +80,7 @@ try {
   const lines = await p.locator('#brain > *').allTextContents()
   assert.equal(lines[0], '小仓鼠AI：')
   assert.match(lines[1], /^动作：.+/)
-  assert.match(lines[2], /^小任务：.+/)
+  assert.match(lines[2], /^目标：.+/)
   assert(!lines.join('').match(/快 \d|千问|\d+\/\d+|✓/))
   if (!mock) assert(calls.includes('decision-model') && calls.includes('qwen3.8-omni-flash'))
   else assert.deepEqual(calls.slice(0, 4), ['slow', 'slow', 'slow', 'fast'])

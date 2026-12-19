@@ -1,7 +1,7 @@
 import * as T from 'three'
 import { group, texture, add, v } from './shapes'
 import { audio } from './audio'
-import { foods } from './food'
+import { foods, refills } from './food'
 import { menuHeight, platform } from './platform'
 
 const layout = [
@@ -153,8 +153,12 @@ export function xrMenu(scene, world, display) {
           ? { hold: '放下', wheel: '回来', sleep: '唤醒' }[id]
           : null
       if (state.stock[id]) {
-        b.material.map = label(titles[id] + ' ' + state.stock[id])
-        b.material.color.set(0xbeb7ac)
+        const stock = state.stock[id]
+        const empty = stock === '已用完'
+        b.material.map = label(
+          empty ? refills[id] + (id === 'feed' ? ' +5' : '') : titles[id] + ' ' + stock,
+        )
+        b.material.color.set(empty ? 0xffdc8f : Number(stock) ? 0xffffff : 0xbeb7ac)
         continue
       }
       b.material.map = label(text || titles[id])

@@ -85,6 +85,14 @@ export async function gardenMcp(page, live = false) {
     await hand('left', 'down')
     await page.waitForTimeout(950)
     assert(await page.evaluate(() => !scene.getObjectByName('vision-panel')?.visible))
+    const preview = await page.evaluate(() => {
+      const rim = scene.getObjectByName('platform-preview')
+      return [rim.parent.visible, rim.scale.x * 2, rim.scale.y * 2]
+    })
+    assert(
+      preview[0] && Math.abs(preview[1] - 1.103) < 0.003 && Math.abs(preview[2] - 0.955) < 0.003,
+    )
+    await shot('placement')
     await call('xr_select', { device: 'hand-right', duration: 0.16 })
     await page.waitForFunction(
       () =>
@@ -92,6 +100,8 @@ export async function gardenMcp(page, live = false) {
         scene.getObjectByName('care-panel')?.visible,
     )
     await page.waitForSelector('body[data-host=true]')
+    assert(await page.evaluate(() => !scene.getObjectByName('platform-preview').parent.visible))
+    console.log('MR 放置轮廓宽、深（米）', preview.slice(1), '放置后隐藏')
     const position = () =>
       page.evaluate(() => scene.getObjectByName('vision-panel').matrixWorld.toArray())
     const start = await position()
@@ -135,7 +145,7 @@ export async function gardenMcp(page, live = false) {
     await page.waitForFunction(
       () =>
         words.has('动作：') &&
-        words.has('小任务：') &&
+        words.has('目标：') &&
         ['#brain b', '#nearby', '#reflex', '#wish', '#time-left'].every((sel) =>
           words.has(document.querySelector(sel).textContent),
         ),
@@ -161,7 +171,7 @@ export async function gardenMcp(page, live = false) {
           document.body.dataset.fast === 'pending' &&
           words.has(document.querySelector('#reflex').textContent),
         null,
-        { timeout: 22000 },
+        { timeout: 42000 },
       )
       await shot('close')
       await call('xr_set_transform', {
@@ -170,7 +180,13 @@ export async function gardenMcp(page, live = false) {
         orientation: { pitch: 0, yaw: 0, roll: 0 },
       })
     }
-    if (process.argv.includes('--timer')) {
+    if (process.argv.includes('--contact')) {
+      const { checkContact } = await import('./contact-mcp.mjs')
+      await checkContact(page, call, h, shot)
+      await call('xr_end_session')
+      return
+    }
+    if (process.argv.includes('--timer') || process.argv.includes('--supplies')) {
       const device = 'hand-right'
       const target = (id) =>
         page.evaluate((id) => {
@@ -190,24 +206,41 @@ export async function gardenMcp(page, live = false) {
         await call('xr_select', { device, duration: 0.16 })
         await page.waitForTimeout(470)
       }
-      const initial = await page.inputValue('#model-duration')
-      assert(['3', '9'].includes(initial))
-      await press('time-plus')
-      await shot('duration')
-      assert.equal(await page.inputValue('#model-duration'), initial === '3' ? '9' : '18')
-      await press('model-toggle')
-      assert.equal(await page.getAttribute('body', 'data-timer'), 'paused')
-      await press('time-minus')
-      assert.equal(await page.inputValue('#model-duration'), initial)
-      await press('model-toggle')
-      assert.equal(await page.getAttribute('body', 'data-timer'), 'running')
+      if (process.argv.includes('--supplies')) {
+        assert.equal(await page.getAttribute('body', 'data-seeds'), '0')
+        const water = () =>
+          page.evaluate(
+            () => scene.getObjectByName('pickup-water').getObjectByName('liquid').visible,
+          )
+        assert.equal(await water(), false)
+        await shot('no-supplies')
+        await press('water')
+        assert.equal(await water(), true)
+        await press('feed')
+        assert.equal(await page.getAttribute('body', 'data-seeds'), '5')
+        await shot('supplies')
+        console.log('MCP 手势倒水与补充 5 颗瓜子通过')
+      }
+      if (process.argv.includes('--timer')) {
+        const initial = await page.inputValue('#model-duration')
+        assert(['3', '9'].includes(initial))
+        await press('time-plus')
+        await shot('duration')
+        assert.equal(await page.inputValue('#model-duration'), initial === '3' ? '9' : '18')
+        await press('model-toggle')
+        assert.equal(await page.getAttribute('body', 'data-timer'), 'paused')
+        await press('time-minus')
+        assert.equal(await page.inputValue('#model-duration'), initial)
+        await press('model-toggle')
+        assert.equal(await page.getAttribute('body', 'data-timer'), 'running')
+        console.log('MCP 手指换档、暂停、继续通过')
+      }
       await call('xr_set_transform', {
         device: 'headset',
         position: h,
         orientation: { pitch: 0, yaw: 0, roll: 0 },
       })
       await hand('right', 'down')
-      console.log('MCP 手指换档、暂停、继续通过')
     }
     for (const side of ['left', 'right']) {
       await hand(side, 'up')

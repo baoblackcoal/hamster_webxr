@@ -16,14 +16,6 @@ export function twilight({ scene, world, env }) {
     }
   }
   ferns(world, env.flowers)
-  env.soil.root.position.set(-2.88, 0, 1.26)
-  env.bowl.position.set(3.98, 0, 1.63)
-  for (const p of env.pantry) {
-    if (p.id === 'water') p.root.position.set(-1.68, 0, 2.53)
-    if (p.id === 'carrot') p.root.position.set(3.51, 0, 2.29)
-    if (p.id === 'cabbage') p.root.position.set(4.37, 0, 2.34)
-  }
-  env.home.position.x = 3.72
   const lamp = new T.PointLight(0xffac48, 5, 3, 1.5)
   lamp.position.set(0, 0.94, 0.72)
   env.home.add(lamp)
@@ -111,9 +103,9 @@ export function twilight({ scene, world, env }) {
     sparks.forEach((f, i) => {
       const a = i * 5.67
       f.position.set(
-        (i % 2 ? -1 : 1) * (1.1 + (i % 6) * 0.76) + Math.sin(t * 0.51 + a) * 0.64,
+        (i % 2 ? -1 : 1) * (1.1 + (i % 6) * 1.06) + Math.sin(t * 0.51 + a) * 0.64,
         0.42 + (i % 7) * 0.4 + Math.sin(t + a) * 0.28,
-        Math.cos(a) * 2.4,
+        Math.cos(a) * 3.87,
       )
       f.material.opacity = 0.52 + 0.47 * Math.sin(a + t * 1.85)
     })

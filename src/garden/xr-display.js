@@ -82,7 +82,7 @@ export function xrDisplay(scene, textures) {
       const y = 379 + i * 71
       box(32, y - 28, 182, 56, 19, i ? '#ffdf9f' : '#a5f2d5')
       ctx.textAlign = 'center'
-      line(i ? '小任务：' : '动作：', 130, y + 1, 37, '#103536', 148)
+      line(i ? '目标：' : '动作：', 130, y + 1, 37, '#103536', 148)
       ctx.textAlign = 'left'
       line(text, 238, y + 1, 45, '#fff9e5', 690)
     }

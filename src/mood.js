@@ -23,6 +23,7 @@ export function temperament() {
       ),
     )
     patience = Math.min(1, patience + dt * ((sinceGrab > 2 ? 0.051 : 0) + rest * 0.22))
+    if (angry && pose.angry) patience = Math.min(1, patience + dt * 0.035)
     if (angry && patience > 0.66) angry = false
     pose.angry = angry && rest < 0.1 ? 1 : 0
     return rest > 0.6

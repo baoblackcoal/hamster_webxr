@@ -1,8 +1,9 @@
 import * as T from 'three'
+import { gardenLayout } from './platform'
 import { group, ball, flower, line, mesh, cyl, ring, shadow, v, PI, sides } from './shapes'
 
 export function soilBath(world, batch) {
-  const root = group(world, -1.93, 0, 1.96)
+  const root = group(world, ...gardenLayout.soil)
   root.name = 'soil-pot'
   shadow(root, 0, 0.014, 0, 2.7, 2.5)
   const clay = 0xd17349
@@ -137,14 +138,19 @@ export function garden(world, batch) {
     blooms = []
   const colors = [0xff7a83, 0xfffaf1, 0xffb226, 0xcb94ff, 0xff95c3]
   for (const [x, z, height] of [
-    [-3.94, -1.2, 1.07],
-    [-1.1, -2.26, 1.3],
-    [4.62, 0, 1.04],
-    [3.98, 1.69, 0.72],
-    [-4.42, 0.39, 0.86],
-    [-4.27, 2.97, 0.59],
-    [4.28, 3.17, 0.55],
-    [5.57, 1.01, 0.86],
+    [-5.62, -1.15, 1.07],
+    [-1.72, -3.14, 1.3],
+    [5.83, -0.7, 1.04],
+    [6.49, 2.87, 0.72],
+    [-7.12, 0.39, 0.86],
+    [-5.72, 4.13, 0.59],
+    [4.81, 5.13, 0.55],
+    [7.26, 0.76, 0.86],
+    [-4.09, -5.21, 0.92],
+    [-2.37, -6.13, 0.74],
+    [2.96, -5.78, 0.83],
+    [-2.12, 6.61, 0.36],
+    [3.2, 6.19, 0.41],
   ]) {
     const tuft = group(bed, x, 0, z)
     for (const j of [-1, 0, 1]) {
@@ -208,9 +214,10 @@ export function garden(world, batch) {
   }
   function fly() {
     index = (index + 1 + Math.floor(Math.random() * (blooms.length - 1))) % blooms.length
-    next('fly', blooms[index], 4.2 + Math.random() * 2, 1.65 + Math.random() * 0.94)
+    const distance = insect.position.distanceTo(blooms[index])
+    next('fly', blooms[index], 2.8 + distance * 0.34 + Math.random(), 1.65 + Math.random() * 0.94)
   }
-  function update(t, dt, canPlay) {
+  function update(t, dt, canPlay, origin = { x: 0, z: 0 }) {
     age += dt
     ready -= dt
     const nectar = phase === 'nectar'
@@ -236,13 +243,19 @@ export function garden(world, batch) {
     )
     let jump = false
     if ((phase === 'fly' || (phase === 'nectar' && age > 1)) && canPlay && ready <= 0) {
-      next('swoop', v((Math.random() > 0.5 ? 1 : -1) * 0.47, 1.93, 1.59), 1.42, 0.82)
+      const low = v(origin.x + (Math.random() > 0.5 ? 1 : -1) * 0.47, 1.93, origin.z + 1.59)
+      next('swoop', low, Math.max(1.42, insect.position.distanceTo(low) / 3.2), 0.82)
     } else if (f >= 1) {
       if (phase === 'fly') next('nectar', to, 1.6 + Math.random() * 1.9, 0)
       else if (phase === 'swoop') {
         jump = canPlay
         ready = 16 + Math.random() * 13
-        next('escape', v(Math.sign(insect.position.x) * 1.79, 3.15, 1.45), 1.48, 0.08)
+        next(
+          'escape',
+          v(origin.x + Math.sign(insect.position.x - origin.x) * 1.79, 3.15, origin.z + 1.45),
+          1.48,
+          0.08,
+        )
       } else fly()
     }
     if (document.body.dataset.butterfly !== phase) document.body.dataset.butterfly = phase

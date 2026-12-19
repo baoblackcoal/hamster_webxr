@@ -1,11 +1,11 @@
-import { front } from './platform'
+import { stroll } from './platform'
+import { gardenPaths } from './garden/paths'
 import { temperament } from './mood'
 import { nest } from './nest'
 import { Vector3, MathUtils } from 'three'
 import { stock } from './stock'
 import { journey } from './journey'
 import { routine, palmActivity, lookAround, lookoutDuration } from './habits'
-import { track } from './room'
 import { active, $ } from './ui'
 import { foods } from './food'
 import { play, soundtrack } from './audio'
@@ -34,6 +34,18 @@ const intervals = {
 }
 export function behavior(pet, person, env) {
   const { ride, home, soil, flowers } = env
+  const track = ride.base.position
+  const origin = new Vector3(),
+    stop = new Vector3()
+  let path = gardenPaths(env),
+    approachPath,
+    landing
+  function settle(point) {
+    const p = path.landing(point)
+    if (Math.hypot(origin.x - p.x, origin.z - p.z) < 0.001) return
+    origin.set(p.x, 0, p.z)
+    path = gardenPaths(env, origin)
+  }
   const mood = temperament()
   let gestures,
     onMeal,
@@ -93,8 +105,8 @@ export function behavior(pet, person, env) {
     settled = false,
     cuddle = -10,
     wait = 5.6,
-    roamX = 0,
-    roamZ = 0,
+    walkPath,
+    walkScale = 1,
     clock = 0
   let meal = 'feed',
     nextFood = 'feed',
@@ -124,6 +136,8 @@ export function behavior(pet, person, env) {
     const before = loads
     if (side) seeds.push(side)
     else seeds.pop()
+    if (side) supplies.consume()
+    else supplies.save()
     loads = pouchLoads(seeds)
     transition = { before, at: clock, duration }
   }
@@ -138,6 +152,15 @@ export function behavior(pet, person, env) {
     startPouch = seeds.length
   }
   function enter(id, natural = false, start = null) {
+    if (mode !== 'carry' && id !== 'carry') settle(pet.pivot.position)
+    approachPath = null
+    if (id === 'wheel' || id === 'decline') landing = { x: track.x, z: track.z + 2.02 }
+    if (id === 'dig') landing = { x: soil.root.position.x + 1.66, z: soil.root.position.z }
+    if (id === 'return') landing = path.landing(carried)
+    if (id === 'sleep')
+      landing = new Vector3(0, 0, 2.17).applyQuaternion(home.quaternion).add(home.position)
+    if (id === 'cache') landing = { x: home.position.x - 1.98, z: home.position.z + 0.52 }
+    if (!start && ['wheel', 'dig', 'sleep', 'cache'].includes(id)) approachPath = path(landing)
     noticedAt = -Infinity
     supplies?.finish()
     if (id !== 'feed') supplies?.cancel()
@@ -158,23 +181,26 @@ export function behavior(pet, person, env) {
     }
     if (id === 'sleep') {
       swallowed = false
-      den.begin(start)
+      den.begin(start, landing, approachPath)
       nibble = seeds.length > 0 && (visits++ % 2 === 0 || Math.random() < 0.65)
     }
     if (id === 'idle' && intention) wait = 0.78
     else if (id === 'idle') wait = natural ? 1.2 + Math.random() * 1.6 : 5.6
     if (id === 'roam') {
-      roamX = -0.65 + Math.random() * 1.03
-      roamZ = front - 1.45 + Math.random() * 0.35
+      walkPath = stroll(env)
+      approachPath = path(walkPath.from)
     }
     if (id === 'hold') {
       palmIdea = ''
-      route = journey()
+      route = journey(origin, path)
       contact = null
       lost = false
     }
     if (id === 'feed') prepareFood(nextFood, nextSide)
     destination = natural && ['sniff', 'forage'].includes(id) ? planned : null
+    if (id === 'forage' && !destination) approachPath = path(env.bowl.position, 1.13)
+    const far = destination || approachPath
+    walkScale = far ? Math.max(1, far.lengthXZ / (id === 'sleep' ? 3.3 : 4.5)) : 1
     if (destination || !intention) planned = null
     picked = false
     if (id === 'forage' && !destination) prepareFood('feed')
@@ -186,11 +212,13 @@ export function behavior(pet, person, env) {
   function finish(next) {
     queue = next
     if (ending) return
+    stop.copy(pet.pivot.position)
     if (mode === 'sleep') den.wake()
     release = elapsed
     ending = true
   }
   function act(id, byHand = false, item = null, side = 0) {
+    if (id.startsWith('refill-')) return supplies.refill(id.slice(7))
     if (mode === 'carry') return
     if (id === 'soil') {
       if (!soil.full || mode === 'dig') {
@@ -260,7 +288,8 @@ export function behavior(pet, person, env) {
         : (impulse === 'pause' || impulse === 'shy') && beat < 0.74
           ? 0.08
           : 1
-    if (!watching) elapsed += dt * pace
+    // 延长远距离的步行和回程，闻一闻、进食等动作仍按原来的速度播放。
+    if (!watching) elapsed += (dt * pace) / (!ending && elapsed < 1.52 ? walkScale : 1)
     attention = Math.max(0, attention - dt)
     const t = clock,
       u = elapsed,
@@ -273,7 +302,7 @@ export function behavior(pet, person, env) {
         !ending &&
         mood.playful &&
         !supplies.held
-      const leap = flowers.update(clock, dt, play)
+      const leap = flowers.update(clock, dt, play, origin)
       if (leap) {
         enter('chase', true)
         return update(0, isXR, mobile)
@@ -325,6 +354,15 @@ export function behavior(pet, person, env) {
       return update(0, isXR, mobile)
     }
     if (ending && u >= release + fade) {
+      if (['wheel', 'dig', 'sleep', 'return', 'decline'].includes(mode)) {
+        const p =
+          mode === 'sleep'
+            ? den.exit
+            : release < 1.2 && !placed && ['wheel', 'dig'].includes(mode)
+              ? stop
+              : landing
+        pet.pivot.position.set(p.x, 0, p.z)
+      }
       enter(queue || 'idle', auto && !queue)
       return update(0, isXR, mobile)
     }
@@ -335,8 +373,8 @@ export function behavior(pet, person, env) {
     let trip = null,
       handPose = '',
       stage = ''
-    let x = 0,
-      z = 0,
+    let x = origin.x,
+      z = origin.z,
       angle = -0.12,
       reach = 0,
       icon = heart,
@@ -356,17 +394,18 @@ export function behavior(pet, person, env) {
       pose.sniff = 0.13 * interest + 0.21 * Math.max(0, Math.sin(t * 2.34)) ** 5
     }
     if (destination && (mode === 'forage' || mode === 'sniff')) {
-      const go = phase(0, 1.52)
-      const heading = Math.atan2(destination.x, destination.z)
-      x = destination.x * go
-      z = destination.z * go
+      const go = s(0, 1.52)
+      const point = destination.at(go)
+      const heading = point.heading
+      x = point.x
+      z = point.z
       const walk = Math.sin(Math.PI * go)
       pose.walk = Math.min(1, 1.54 * walk)
       const investigate = phase(1.13, 1.62) * (1 - s(2.04, mode === 'forage' ? 2.66 : 3.35))
       pose.low = 0.65 * pose.walk + 0.89 * investigate
       pose.sniff = 0.49 * investigate
       pose.turn = 0.18 * investigate * Math.sin(5 * a)
-      angle = ending ? heading + Math.PI : heading * (1 - s(2.3, 3.12))
+      angle = heading * (1 - s(2.3, 3.12))
       icon = ''
       if (mode === 'forage' && a >= 2.15 && !picked && !ending) {
         const item = destination.item
@@ -382,8 +421,8 @@ export function behavior(pet, person, env) {
     }
     if (mode === 'sniff' && !destination) {
       const f = phase(0, 0.78)
-      x = f * 0.55 * Math.sin(a * 0.82)
-      z = f * 0.4
+      x += f * 0.22 * Math.sin(a * 0.82)
+      z += f * 0.16
       pose.low = f * 0.84
       pose.walk = f * Math.abs(Math.cos(a * 0.82))
       pose.sniff = f * (0.37 + 0.11 * Math.sin(10 * t))
@@ -398,28 +437,29 @@ export function behavior(pet, person, env) {
       pose.jump = leap
       pose.catchFly = leap
       pose.gaze = -0.44 * phase(0, 0.24)
-      pose.turn = 0.31 * flowers.insect.position.x * exit
-      z = 0.42 * p * exit
-      angle = flowers.insect.position.x * 0.31 * exit
+      pose.turn = 0.31 * (flowers.insect.position.x - origin.x) * exit
+      z += 0.35 * p * exit
+      angle = pose.turn
       pose.walk = p === 1 ? Math.sin(Math.PI * exit) : 0
       icon = '!'
       msg = '扑一下！蝴蝶飞走啦'
     }
     if (mode === 'dig') {
       const target = soil.root.position
-      const f = placed ? exit : phase(0, 1.31)
+      const f = placed ? exit : phase(1.03, 1.46)
+      const point = approachPath?.at(s(0, 1.03)) || landing
       const scooping = phase(placed ? 0.42 : 1.47, placed ? 0.76 : 1.86)
       const approach = placed ? 1 - s(0, 0.44) : 0
-      x = target.x * f + (carried.x - target.x) * approach
-      z = (target.z - 0.23) * f + (carried.z - target.z + 0.23) * approach
+      x = point.x * (1 - f) + target.x * f + (carried.x - target.x) * approach
+      z = point.z * (1 - f) + (target.z - 0.23) * f + (carried.z - target.z + 0.23) * approach
       pose.lift =
         soil.height * f + 0.32 * Math.sin(Math.PI * f) + (carried.y - soil.height) * approach
       pose.low = 0.79 * scooping
       pose.dig = scooping
       pose.soil = true
-      pose.walk = Math.sin(Math.PI * f)
+      pose.walk = Math.max(Math.sin(Math.PI * f), placed ? 0 : Math.sin(Math.PI * s(0, 1.03)))
       pose.sniff = 0.26 * scooping
-      angle = ending ? 2.34 : f < 0.88 ? -0.76 : -0.14 + 0.19 * Math.sin(t * 2)
+      angle = ending ? 1.57 : f < 0.88 ? (point.heading ?? -1.57) : -0.14 + 0.19 * Math.sin(t * 2)
       stage = 'dig'
       icon = ''
       msg = '小爪子刨呀刨'
@@ -430,21 +470,20 @@ export function behavior(pet, person, env) {
       icon = '♫'
     }
     if (mode === 'roam') {
-      const p = phase(0, 1.43),
-        q = phase(2.32, 4.16)
-      x = roamX * p + (1.21 - roamX) * q
-      z = roamZ * p - 0.22 * q
+      const p = s(0, 1.43),
+        q = s(2.32, 4.16)
+      const { from, to } = walkPath
+      const point = approachPath.at(p)
+      x = point.x + (to.x - from.x) * q
+      z = point.z + (to.z - from.z) * q
       const moving = ending
-        ? Math.sin(Math.PI * exit)
+        ? 0
         : Math.max(Math.sin(Math.PI * s(0, 1.43)), Math.sin(Math.PI * s(2.32, 4.16)))
       pose.walk = Math.min(1, moving * 1.65)
       pose.low = 0.65 * pose.walk + 0.25 * exit
       pose.sniff = 0.36 * (1 - pose.walk) * exit
-      angle +=
-        exit *
-        (ending
-          ? Math.atan2(-x, -z)
-          : Math.atan2(roamX, roamZ) + 1.85 * s(1.65, 2.6) - 1.7 * s(4.1, 5.2))
+      angle =
+        (a < 1.65 ? point.heading : Math.atan2(to.x - from.x, to.z - from.z)) * (1 - s(4.1, 5.2))
       icon = ''
     }
     if (mode === 'stretch') {
@@ -454,14 +493,15 @@ export function behavior(pet, person, env) {
       icon = ''
     }
     if (mode === 'cache' || (mode === 'forage' && !destination)) {
-      const go = phase(0, 1.46)
+      const go = s(0, 1.46)
       const bowl = mode === 'forage'
-      x = (bowl ? 0.79 : 1.97) * go
-      z = (bowl ? 0.85 : -0.98) * go
-      const walk = ending ? Math.sin(Math.PI * (1 - exit)) : Math.sin(Math.PI * s(0, 1.46))
+      const point = approachPath.at(go)
+      x = point.x
+      z = point.z
+      const walk = Math.sin(Math.PI * go)
       pose.walk = Math.min(1, walk * 1.6)
       pose.low = 0.78 * pose.walk
-      angle += go * (ending ? -1.7 : bowl ? 1.53 - 1.73 * s(2.14, 2.99) : 2.18 - 2.32 * s(2, 3.56))
+      angle = point.heading * (1 - s(2.14, 2.99))
       if (bowl) {
         const sniff = phase(1.02, 1.64) * (1 - s(1.91, 2.63))
         pose.low = Math.min(0.9, pose.low + 0.72 * sniff)
@@ -493,7 +533,7 @@ export function behavior(pet, person, env) {
       const turn = phase(0, 0.9) * (1 - s(1.65, 2.29))
       reach = phase(0, 1.26) * (1 - s(1.68, 2.481))
       angle -= 0.526 * turn
-      x = -0.079 * turn
+      x -= 0.079 * turn
       pose.sniff = 0.158 * turn
     }
     function eat(chew, weight) {
@@ -513,6 +553,7 @@ export function behavior(pet, person, env) {
       if (stash && !ending && tuck === 1 && seeds.length === startPouch) transfer(cheek, 0.46)
       if (!stash && !ending && !swallowed && chew >= 2.38) {
         swallowed = true
+        supplies.consume()
         onMeal?.(meal, slot)
       }
       if (stash) pose.press = smooth(chew, inside, 2.58)
@@ -612,10 +653,13 @@ export function behavior(pet, person, env) {
     if (mode === 'carry' || mode === 'return') {
       const moving = mode === 'return'
       const p = moving ? smooth(a, 0.32, 1.36) : 0
-      x = carried.x * (1 - p)
-      z = carried.z * (1 - p)
+      x = moving ? MathUtils.lerp(carried.x, landing.x, p) : carried.x
+      z = moving ? MathUtils.lerp(carried.z, landing.z, p) : carried.z
       pose.lift = carried.y * (moving ? 1 - smooth(a, 0, 0.32) : 1)
-      pose.walk = Math.sin(Math.PI * p)
+      pose.walk =
+        moving && Math.hypot(carried.x - landing.x, carried.z - landing.z) > 0.05
+          ? Math.sin(Math.PI * p)
+          : 0
       pose.low = moving ? pose.walk * 0.68 : 0.16
       pose.feel = moving ? 0 : 0.56
       if (moving && p < 0.92) angle = Math.atan2(-carried.x, -carried.z)
@@ -623,7 +667,7 @@ export function behavior(pet, person, env) {
       stage = moving ? 'return' : zone()
       msg =
         {
-          return: '跑回垫子',
+          return: '在这里落脚',
           door: '松手让栗子进窝',
           rim: '松手看看栗子想不想跑',
           pot: '松手让栗子刨土',
@@ -659,8 +703,8 @@ export function behavior(pet, person, env) {
     }
     if (mode === 'decline') {
       const back = s(0.93, 2.25)
-      x = carried.x * (1 - back)
-      z = carried.z * (1 - back)
+      x = MathUtils.lerp(carried.x, landing.x, back)
+      z = MathUtils.lerp(carried.z, landing.z, back)
       pose.lift = (carried.y * (1 - s(0, 0.45)) + 0.51 * s(0, 0.45)) * (1 - back)
       pose.turn = 0.49 * Math.sin(a * 12) * (1 - back)
       pose.walk = Math.sin(Math.PI * back)
@@ -671,22 +715,36 @@ export function behavior(pet, person, env) {
     }
     if (mode === 'wheel') {
       const settle = placed ? 1 - s(0, 0.5) : 0
-      let f = placed ? exit : phase(0, 1.56)
+      const point = approachPath?.at(s(0, 1.05)) || landing
+      let f = placed ? exit : phase(1.05, 1.56)
       const on = smooth(f, 0.71, 1)
-      x = track.x * f - 0.16 * on
-      z = track.z * f + 0.236 * on
+      x = point.x * (1 - f) + track.x * f - 0.16 * on
+      z = point.z * (1 - f) + track.z * f + 0.236 * on
       x += (carried.x - x) * settle
       z += (carried.z - z) * settle
       pose.lift = 0.497 * on * (1 - settle) + carried.y * settle
       pose.low = 0.843 * f
       const running = (0.86 + 0.14 * Math.sin(a * 2.1)) * pace
-      pose.walk = Math.min(1, f * 3) * Math.min(1, running)
+      pose.walk = Math.max(
+        placed ? 0 : Math.sin(Math.PI * s(0, 1.05)),
+        Math.min(1, f * 3) * Math.min(1, running),
+      )
       pose.stride = 16 * a - 0.95 * Math.cos(a * 2.1)
       angle += f * ((ending ? -0.34 : 2.8) * (1 - on) + 1.297 * on)
+      if (!placed && a < 1.05) angle = point.heading
       pose.wheel = on * running * (1 - settle)
       ride.hoop.rotation.z -= dt * 3.56 * pose.wheel
       msg = auto ? '' : '哒哒哒，跑起来啦'
       icon = ''
+    }
+    if (
+      ending &&
+      (['roam', 'sniff', 'forage', 'cache'].includes(mode) ||
+        (!placed && release < 1.03 && ['dig', 'wheel'].includes(mode)))
+    ) {
+      x = stop.x
+      z = stop.z
+      pose.walk = 0
     }
     if (mode === 'hold' && ending) supplies.finish()
     if (gameTarget && mode === 'idle' && visitorTime > clock && !watching) {
@@ -711,13 +769,19 @@ export function behavior(pet, person, env) {
     soil.update(dt, pose.soil ? pose.dig : 0)
     if (soil.filling) msg = '添上蓬松的新土啦'
     const expression = gestures?.(pose, mode, settled && !care && !ending, t, angle)
-    const feeling = expression?.angry ? '生气' : mood.tick(dt, pose)
+    const moodNow = mood.tick(dt, pose)
+    if (expression?.angry) pose.angry = 1
+    const feeling = expression?.angry ? '生气' : moodNow
     if (expression) {
       stage = expression.id
       angle = expression.angle
       if (mode === 'idle') {
-        x = expression.x || 0
-        z = expression.z || 0
+        x = origin.x + (expression.x || 0)
+        z = origin.z + (expression.z || 0)
+        if (!path.safe({ x, z })) {
+          x = origin.x
+          z = origin.z
+        }
       }
     }
     if (feeling !== document.body.dataset.mood) {
@@ -729,6 +793,7 @@ export function behavior(pet, person, env) {
       msg = '让我自己待一会儿吧'
     }
     if (expression) {
+      if (expression.angry) handPose = ''
       msg = expression.text
       icon = expression.angry ? '！' : heart
     }
@@ -838,6 +903,7 @@ export function behavior(pet, person, env) {
         mobile ? -1.785 : -2.074,
         trip?.onHand ? pose.lift : (trip?.palm.y ?? pose.lift ?? 0),
         snack && meal,
+        pose.withdraw,
       )
     if (bubble !== icon) {
       $('bubble').innerHTML = icon
@@ -870,6 +936,9 @@ export function behavior(pet, person, env) {
   }
   return {
     act,
+    get path() {
+      return path
+    },
     setGestures(fn) {
       gestures = fn
     },
@@ -878,6 +947,8 @@ export function behavior(pet, person, env) {
     },
     stopForSpace() {
       noticedAt = -Infinity
+      intention = ''
+      planned = null
       // 清空旧任务后，先给抗议动作留出首帧，避免随机日程抢先开始。
       guidedUntil = clock + 0.5
       playBetweenGoals = false
@@ -973,17 +1044,19 @@ export function behavior(pet, person, env) {
     drop({ cancel = false, tap = false } = {}) {
       if (mode !== 'carry') return
       const where = zone()
-      if (!cancel && where === 'rim') enter(mood.wantsWheel() ? 'wheel' : 'decline', false, carried)
+      if (!cancel && tap && released.y < 0.4 && carried.distanceTo(released) < 0.63) enter('hold')
+      else if (!cancel && where === 'rim')
+        enter(mood.wantsWheel() ? 'wheel' : 'decline', false, carried)
       else if (!cancel && where === 'pot') enter('dig', false, carried)
       else if (!cancel && where === 'door') {
         enter('sleep', false, carried)
         play('sleep')
-      } else if (!cancel && tap && released.length() < 0.4 && carried.distanceTo(released) < 0.63)
-        enter('hold')
-      else enter('return')
+      } else enter('return')
     },
     initStock() {
-      supplies = stock(env)
+      supplies = stock(env, seeds)
+      loads = pouchLoads(seeds)
+      supplies.update()
     },
     get supplies() {
       return supplies

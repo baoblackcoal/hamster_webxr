@@ -10,12 +10,14 @@ export function nest(home) {
     door = new Vector3(),
     bed = new Vector3()
   let fromDoor = false,
+    route = null,
     inRoom = false,
     startAt = 0,
     progress = 0,
     rest = 0
   function targets() {
-    door.set(0, 0, 1.82).applyQuaternion(home.quaternion).add(home.position)
+    if (route) door.copy(center)
+    else door.set(0, 0, 1.82).applyQuaternion(home.quaternion).add(home.position)
     bed.set(0, 0.32, 0.08).applyQuaternion(home.quaternion).add(home.position)
   }
   function inside(point) {
@@ -28,10 +30,16 @@ export function nest(home) {
       local.y > -0.5
     )
   }
-  function begin(point) {
+  function begin(point, exitPoint, approach) {
+    route = approach
+    if (exitPoint) center.copy(exitPoint)
+    else center.set(0, 0, 0)
     fromDoor = !!point
     if (point) start.copy(point)
-    else start.set(0, 0, 0)
+    else if (route) {
+      const p = route.at(0)
+      start.set(p.x, 0, p.z)
+    } else start.set(0, 0, 0)
     inRoom =
       fromDoor && start.clone().sub(home.position).applyAxisAngle(up, -home.rotation.y).z < 1.22
     startAt = fromDoor ? 0.38 : 1.09
@@ -53,6 +61,9 @@ export function nest(home) {
       if (progress <= 1) position.lerpVectors(start, center, smooth(returnAge, 0.4, 2.36))
       else if (p > 1) position.lerpVectors(door, start, smooth(p, 1, progress))
       else position.lerpVectors(center, door, smooth(p, 0, 1))
+    } else if (p <= 1 && route) {
+      const a = route.at(smooth(p, 0, 1))
+      position.set(a.x, 0, a.z)
     } else if (p <= 1) position.lerpVectors(start, door, smooth(p, 0, 1))
     else position.lerpVectors(inRoom ? start : door, bed, smooth(p, 1, 2))
     const walk = Math.abs(Math.sin(Math.PI * p))
@@ -66,7 +77,13 @@ export function nest(home) {
         (1 - smooth(age, startAt + 1.26, startAt + 1.6))
     pose.sniff = 0.18 * walk
     const face = home.rotation.y
-    const angle = out ? (p > 1 ? face : -1.44) : p < 0.94 ? 1.61 : p < 1.86 ? face + Math.PI : face
+    const angle = out
+      ? face
+      : p < 0.94
+        ? (route?.at(smooth(p, 0, 1)).heading ?? 1.61)
+        : p < 1.86
+          ? face + Math.PI
+          : face
     return {
       position,
       angle,
@@ -81,11 +98,15 @@ export function nest(home) {
     }
   }
   return {
+    get exit() {
+      return center
+    },
     inside,
     begin,
     update,
     wake() {
       start.copy(position)
+      if (route && progress <= 1) center.copy(position)
     },
   }
 }
